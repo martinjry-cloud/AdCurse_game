@@ -1,0 +1,153 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { game, period, depth, weight } from "./game.js";
+import { rules } from "./rules.js";
+import { doll } from "./public/art.js";
+const day = 86400000;
+function setup() {
+  const run = game();
+  let time = Date.parse("2026-12-14T00:00:00+09:00"),
+    seq = 0;
+  const send = (op, data = {}, user = "a") =>
+    run(
+      user,
+      { op, w: period(time).week, id: "request-" + seq++, ...data },
+      time,
+    );
+  const advance = (ms = 1001) => (time += ms);
+  const d = send("join", { side: 0 }).dolls[0];
+  const strike = (op = "hit", count = 1) =>
+    send(op, { doll: d.id, index: 0, count });
+  const reward = (kind, id) => {
+    send("begin", { kind, id });
+    advance(3000);
+    return send("claim", { target: id });
+  };
+  return { send, advance, d, strike, reward };
+}
+test("first hit, diminishing depth, material strength and cumulative art", () => {
+  const { send, d, advance, strike } = setup();
+  send("place", { doll: d.id, index: 0 });
+  assert.equal(strike().red, 1);
+  const f = (h, m = 0, t = 0) => depth(m, { h, t });
+  assert.ok(
+    f(1) > 0 &&
+      f(1) < 0.1 &&
+      f(2) - f(1) < f(1) &&
+      f(1, 2) < f(1, 1) &&
+      f(1, 1, 1) > f(1, 1),
+  );
+  for (let i = 0; i < 300; i++) {
+    advance();
+    strike("hit", 10);
+  }
+  assert.equal(send("state").red, 3001);
+  const art = (h, t = 0) => doll({ m: 0, n: [{ h, t }] }, false, "test", 0.04);
+  assert.doesNotMatch(art(999), /#120d18/);
+  assert.match(art(1000), /#120d18/);
+  assert.match(art(2000), /#211320/);
+  assert.match(art(3000), /#181014/);
+  assert.match(art(1, 2), /q13 18/);
+  assert.equal(
+    weight({ m: 0, n: [{ t: 0, h: 12 }] }),
+    weight({ m: 0, n: [{ t: 2, h: 12 }] }),
+  );
+});
+test("five dolls, five nails and daily grants", () => {
+  const { send, advance, d } = setup();
+  for (let i = 0; i < 4; i++) send("draw");
+  assert.throws(() => send("draw"));
+  for (let i = 0; i < 5; i++) {
+    send("place", { index: 0, doll: d.id });
+    advance(day);
+  }
+  assert.throws(() => send("place", { index: 0, doll: d.id }));
+  assert.equal(send("state").bag[0], 1);
+  send("slot");
+  assert.throws(() => send("slot"));
+});
+test("copy is anonymous, no shared damage or rights", () => {
+  const { send, d, strike, reward, advance } = setup();
+  reward("expand", "expand-01");
+  send("place", { doll: d.id, index: 0 });
+  const orig = strike();
+  send("join", { side: 1 }, "b");
+  const c = send("copy", {}, "b").copy;
+  assert.notEqual(c.id, d.id);
+  assert.deepEqual(Object.keys(c).sort(), ["id", "m", "n", "tags"]);
+  let state;
+  do {
+    advance();
+    state = send("pull", { doll: c.id, index: 0, count: 10 }, "b");
+  } while (!state.clean);
+  assert.equal(state.blue, c.n[0].total);
+  const after = send("state");
+  assert.deepEqual(after.dolls, orig.dolls);
+  assert.equal(after.cap, orig.cap);
+  assert.equal(after.red, 1);
+});
+test("weekly quota snapshot, idempotent settlement, permanent expansion", () => {
+  const { send, advance, reward } = setup();
+  reward("expand", "expand-01");
+  for (let i = 0; i < 4; i++) {
+    const uid = String(i),
+      id = send("join", { side: 0 }, uid).dolls[0].id;
+    send("place", { index: 0, doll: id }, uid);
+    send("hit", { index: 0, doll: id, count: 2 }, uid);
+  }
+  advance(day * 7);
+  const s = send("state");
+  assert.equal(s.cap, 6);
+  assert.equal(s.dolls.length, 0);
+  assert.equal(s.prev.red, 8);
+  assert.equal(s.red, 0);
+  assert.deepEqual(s.prev, send("state").prev);
+  assert.equal(s.prev.result[0].mine.length, 0);
+  assert.equal(
+    [0, 1, 2, 3].filter(
+      (i) => send("state", {}, String(i)).prev.result[0].mine[0].win,
+    ).length,
+    3,
+  );
+});
+test("both affiliations lock until KST midnight and deletion never refunds", () => {
+  const { send, advance } = setup();
+  for (const side of [0, 1]) {
+    const u = String(side);
+    send("join", { side }, u);
+    send("join", { side: 1 - side }, u);
+    const post = (x) => send("post", { side: x, body: "힘내요" }, u);
+    assert.throws(() => post(side));
+    const id = post(1 - side).comments[0].id;
+    send("delete", { target: id }, u);
+    assert.throws(() => post(1 - side));
+  }
+  advance(day);
+  assert.equal(send("state").side, null);
+});
+test("mock grant requires elapsed time, availability and unique redemption", () => {
+  const { send, advance, reward } = setup();
+  send("begin", { kind: "ad", id: "cancel-01" });
+  assert.throws(() => send("claim", { target: "cancel-01" }));
+  send("cancel", { target: "cancel-01" });
+  advance(3000);
+  assert.throws(() => send("claim", { target: "cancel-01" }));
+  assert.equal(reward("ad", "reward-01").bag[0], 2);
+  assert.throws(() => send("claim", { target: "reward-01" }));
+  rules.mockAds = false;
+  try {
+    assert.throws(() => send("begin", { kind: "ad" }));
+  } finally {
+    rules.mockAds = true;
+  }
+});
+test("reject invalid increments and replays", () => {
+  const { send, d } = setup();
+  send("place", { doll: d.id, index: 0 });
+  const hit = (count) =>
+    send("hit", { index: 0, doll: d.id, count, id: "same-000" + count });
+  for (const count of [-1, 0, 0.5, 21]) assert.throws(() => hit(count));
+  hit(12);
+  assert.equal(hit(12).red, 12);
+  assert.throws(() => hit(9));
+});

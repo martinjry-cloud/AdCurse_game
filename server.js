@@ -1,0 +1,193 @@
+import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
+import { openDB, authenticate, login, logout, lifetime } from "./access.js";
+import { game } from "./game.js";
+import { rules } from "./rules.js";
+import { daily } from "./backup.js";
+process.umask(0o077);
+const db = openDB();
+const act = game(db);
+const secure = process.env.SECURE_COOKIE === "1";
+const cookieName = secure ? "__Host-inyeon" : "inyeon";
+const attempts = new Map();
+function sweep() {
+  act(null, null);
+  db.prepare("delete from sessions where expires<=?").run(Date.now());
+}
+sweep();
+let backupFailed = false;
+if (process.env.BACKUP_DIR) {
+  let running = false;
+  const save = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await daily(db, process.env.BACKUP_DIR);
+      backupFailed = false;
+    } catch {
+      backupFailed = true;
+      console.error("Daily backup failed");
+    } finally {
+      running = false;
+    }
+  };
+  save();
+  setInterval(save, 15 * 60000).unref();
+}
+setInterval(() => {
+  try {
+    sweep();
+  } catch {
+    console.error("Maintenance failed");
+  }
+}, 60000).unref();
+setInterval(() => attempts.clear(), 60000).unref();
+const renders = ["red", "blue"].flatMap((side) =>
+  rules.materials.map((_, i) => side + i + ".png"),
+);
+const files = Object.fromEntries(
+  [
+    "index.html",
+    "style.css",
+    "app.js",
+    "art.js",
+    "feedback.js",
+    ...renders,
+  ].map((x) => ["/" + x, readFileSync("public/" + x)]),
+);
+createServer(async (req, res) => {
+  const route = req.url.split("?")[0];
+  const path = route === "/" ? "/index.html" : route;
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+  );
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  if (path === "/healthz") {
+    try {
+      if (backupFailed) throw Error();
+      db.prepare("select count(*) from invites").get();
+      res.end("ok");
+    } catch {
+      res.writeHead(503);
+      res.end("unavailable");
+    }
+    return;
+  }
+  if (Object.hasOwn(files, path)) {
+    if (path.endsWith(".png")) {
+      res.setHeader("Cache-Control", "private, max-age=3600");
+      res.setHeader("Content-Type", "image/png");
+      return res.end(files[path]);
+    }
+    res.setHeader(
+      "Content-Type",
+      { css: "text/css", html: "text/html", js: "text/javascript" }[
+        path.split(".").pop()
+      ] + "; charset=utf-8",
+    );
+    return res.end(files[path]);
+  }
+  if (
+    path != "/api" ||
+    req.method !== "POST" ||
+    req.headers["content-type"] !== "application/json"
+  ) {
+    res.writeHead(404);
+    return res.end();
+  }
+  res.setHeader("Content-Type", "application/json");
+  try {
+    const fail = (status, error) => {
+      res.writeHead(status);
+      res.end(JSON.stringify({ error }));
+    };
+    if (
+      req.headers["sec-fetch-site"] === "cross-site" ||
+      (req.headers.origin &&
+        new URL(req.headers.origin).host !== req.headers.host)
+    )
+      return fail(403, "같은 사이트에서 접속해 주세요");
+    let buf = "";
+    req.setEncoding("utf8");
+    for await (const chunk of req) {
+      buf += chunk;
+      if (buf.length > 4096) throw Error("요청이 너무 깁니다");
+    }
+    const body = JSON.parse(buf);
+    if (!body || typeof body.op !== "string")
+      return fail(400, "올바른 요청이 아닙니다");
+    const session = req.headers.cookie
+      ?.split(/; */)
+      .find((x) => x.startsWith(cookieName + "="))
+      ?.slice(cookieName.length + 1);
+    const cookie = (value) =>
+      res.setHeader(
+        "Set-Cookie",
+        cookieName +
+          "=" +
+          value +
+          "; HttpOnly; SameSite=Strict; Path=/; Max-Age=" +
+          (value ? lifetime : 0) +
+          (secure ? "; Secure" : ""),
+      );
+    if (body.op === "login") {
+      const ip = req.socket.remoteAddress;
+      if ((attempts.get(ip) || 0) >= 100)
+        return fail(429, "잠시 후 다시 시도하세요");
+      const result = login(db, body.code);
+      if (!result) {
+        attempts.set(ip, (attempts.get(ip) || 0) + 1);
+        return fail(401, "초대 코드를 확인해 주세요");
+      }
+      cookie(result.session);
+      return res.end('{"ok":true}');
+    }
+    const player = authenticate(db, session);
+    if (!player) return fail(401, "초대 코드로 입장해 주세요");
+    // A different tab may have replaced the session after this page loaded.
+    if (body.account !== undefined || body.op === "erase") {
+      const owner = db
+        .prepare(
+          "select json_extract(data,'$.local') as local from players where id=?",
+        )
+        .get(player);
+      if (!owner || owner.local !== body.account)
+        return fail(409, "계정이 변경됐습니다. 다시 입장해 주세요.");
+    }
+    if (body.op === "logout") {
+      logout(db, session);
+      cookie("");
+      return res.end('{"ok":true}');
+    }
+    if (["begin", "claim", "cancel"].includes(body.op))
+      return fail(403, "비공개 테스트에서는 상점을 이용할 수 없습니다");
+    const data = act(player, body);
+    if (body.op === "erase") cookie("");
+    res.end(
+      JSON.stringify(
+        data.compact || data.deleted
+          ? data
+          : { ...data, rules: { ...rules, mockAds: false } },
+      ),
+    );
+  } catch (e) {
+    if (e.code || e instanceof SyntaxError || e instanceof TypeError) {
+      const status = e.code?.includes("SQLITE") ? 503 : 400;
+      res.writeHead(status);
+      return res.end(
+        JSON.stringify({
+          error:
+            status === 503
+              ? "잠시 후 다시 시도해 주세요"
+              : "요청을 확인해 주세요",
+        }),
+      );
+    }
+    res.writeHead(400);
+    res.end(JSON.stringify({ error: e.message }));
+  }
+}).listen(process.env.PORT || 3000, process.env.HOST || "127.0.0.1");

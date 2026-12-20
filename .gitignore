@@ -1,0 +1,5 @@
+*.sqlite*
+.env
+
+node_modules/
+*.blend[0-9]

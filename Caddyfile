@@ -1,0 +1,8 @@
+{$DOMAIN} {
+  encode zstd gzip
+  header {
+    -Server
+    X-Frame-Options DENY
+  }
+  reverse_proxy game:3000
+}

@@ -1,0 +1,10 @@
+*
+!public/
+!public/**
+!access.js
+!admin.js
+!server.js
+!game.js
+!rules.js
+!package.json
+!backup.js
