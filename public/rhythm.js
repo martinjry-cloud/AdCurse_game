@@ -18,10 +18,13 @@ export function sample(server, start) {
 export function unlock() {
   if (!window.AudioContext) return;
   try {
-    context ??= new AudioContext();
-    gain ??= context.createGain();
-    gain.connect(context.destination);
-    if (context.state === "suspended") context.resume().catch(() => {});
+    if (!context) {
+      context = new AudioContext({ latencyHint: "interactive" });
+      gain = context.createGain();
+      gain.connect(context.destination);
+    }
+    if (context.state !== "running") context.resume().catch(() => {});
+    return context;
   } catch {}
 }
 function stop() {

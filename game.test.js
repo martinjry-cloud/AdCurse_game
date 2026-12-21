@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { game, period, depth, weight } from "./game.js";
 import { rules } from "./rules.js";
-import { doll } from "./public/art.js";
+import { doll, nailLength } from "./public/art.js";
 const day = 86400000;
 function setup() {
   const run = game();
@@ -199,4 +199,33 @@ test("KST Monday maintenance settles the last hit exactly once before a new logi
   assert.equal(state.comments.length, 0);
   assert.equal(state.bag[0], 1);
   assert.equal(state.side, null);
+});
+
+test("each material previews the same nail movement before and after acknowledgement", () => {
+  for (const difficulty of rules.difficulty) {
+    for (const t of [0, 1, 2]) {
+      const length = (n, pending = 0) =>
+        nailLength(n, rules.depthRate / difficulty, rules.power, pending);
+      const original = { t, h: 3 };
+      assert.ok(length(original, 1) < length(original));
+      assert.equal(length(original, 2), length({ t, h: 5 }));
+      const copy = { ...original, total: 15, left: 10 };
+      assert.ok(length(copy, 1) > length(copy));
+      assert.equal(length(copy, 2), length({ ...copy, left: 8 }));
+    }
+  }
+});
+test("the last removed nail reveals the purified face, empty and unfinished copies do not", () => {
+  const art = (...remaining) =>
+    doll(
+      { m: 0, n: remaining.map((left) => ({ left, total: 12, h: 3, t: 0 })) },
+      true,
+      "test",
+      0.045,
+    );
+  assert.doesNotMatch(art(), /purified/);
+  assert.doesNotMatch(art(0, 1), /purified/);
+  assert.match(art(0, 0), /purified/);
+  assert.match(art(0, 0), /q13 18/);
+  assert.doesNotMatch(art(0, 0), /data-head/);
 });

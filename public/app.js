@@ -1,6 +1,6 @@
 import { strip, clock, sample, unlock, music } from "./rhythm.js";
 import { strike, confirmed, nextReaction } from "./feedback.js";
-import { landscape, doll } from "./art.js";
+import { landscape, doll, nailLength, shaftPath } from "./art.js";
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   modal = $("dialog");
@@ -612,7 +612,16 @@ function updatePlay() {
   const hit = $(".hit");
   hit.dataset.a = next.dataset.a;
   const figure = hit.querySelector(".figure");
-  figure.innerHTML = next.querySelector(".figure").innerHTML;
+  // Keep the decoded doll image mounted throughout a burst.
+  const nextFigure = next.querySelector(".figure");
+  const image = figure.querySelector("image");
+  const nextImage = nextFigure.querySelector("image");
+  if (image.getAttribute("href") !== nextImage.getAttribute("href"))
+    image.setAttribute("href", nextImage.getAttribute("href"));
+  nextImage.remove();
+  for (const child of [...figure.childNodes])
+    if (child !== image) child.remove();
+  figure.append(...nextFigure.childNodes);
   next.querySelector(".figure").remove();
   for (const child of [...hit.children]) if (child !== figure) child.remove();
   hit.append(...next.childNodes);
@@ -643,6 +652,14 @@ function displayPending() {
     n = d.n[nail];
   if (!n) return;
   const unconfirmed = pending + inFlight;
+  const len = nailLength(
+    n,
+    r.depthRate / r.difficulty[d.m],
+    r.power,
+    unconfirmed,
+  );
+  $(`[data-shaft="${nail}"]`).setAttribute("d", shaftPath(len));
+  $(`[data-head="${nail}"]`).setAttribute("transform", `translate(0 -${len})`);
   $("#counter").textContent =
     page === "blue"
       ? n.total - n.left + unconfirmed + " / " + n.total
@@ -654,9 +671,15 @@ let saving = null;
 function flush() {
   if (saving) return saving;
   if (!pending || !s) return;
+  clearTimeout(batchTimer);
+  batchTimer = undefined;
+  lastSend = performance.now();
   saving = sendBatch().finally(() => {
     saving = null;
-    if (!busy && document.hidden && pending) flush();
+    if (!busy && pending) {
+      if (document.hidden) flush();
+      else scheduleBatch();
+    }
   });
   return saving;
 }
@@ -711,7 +734,18 @@ async function sendBatch() {
     inFlight = 0;
   }
 }
-setInterval(flush, 320);
+// A short first window returns the rhythm verdict quickly. Continuous
+// hits stay batched so the server receives at most about five batches/s.
+let batchTimer,
+  lastSend = -Infinity;
+function scheduleBatch() {
+  if (batchTimer) return;
+  const delay = Math.max(55, 210 - (performance.now() - lastSend));
+  batchTimer = setTimeout(() => {
+    batchTimer = undefined;
+    flush();
+  }, delay);
+}
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) flush();
 });
@@ -720,7 +754,22 @@ modal.oncancel = (e) => {
   e.preventDefault();
   modal.querySelector("[data-a=close]").click();
 };
+// Judge the initial press. A scroll/cancel must never count as a hit.
+let press;
+document.addEventListener("pointerdown", (e) => {
+  const hit = e.target.closest('.hit[data-a="strike"]');
+  press =
+    hit && e.isPrimary && e.button === 0 && !busy && !reconnecting
+      ? { hit, id: e.pointerId, time: clock() }
+      : null;
+  if (press) unlock();
+});
+document.addEventListener("pointercancel", () => {
+  press = null;
+});
 document.addEventListener("click", async (e) => {
+  const down = press;
+  press = null;
   const target = e.target.closest("[data-a]");
   if (!target) return;
   const [a, arg] = target.dataset.a.split(":"),
@@ -742,7 +791,14 @@ document.addEventListener("click", async (e) => {
     )
       return;
     if (!pending) mission = s.battles[+blue]?.id;
-    const stamp = clock();
+    const now = clock();
+    const stamp =
+      e.detail &&
+      down?.hit === target &&
+      (!e.pointerType || down.id === e.pointerId) &&
+      now - down.time < 400
+        ? down.time
+        : now;
     times.push(stamp);
     const marker = $(".tap-mark");
     const delta = stamp - Math.round(stamp / 1000) * 1000;
@@ -754,6 +810,7 @@ document.addEventListener("click", async (e) => {
       360,
     );
     pending++;
+    scheduleBatch();
     displayPending();
     const progress = blue
       ? (n.total - n.left + pending + inFlight) / n.total

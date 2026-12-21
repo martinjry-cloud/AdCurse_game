@@ -163,10 +163,19 @@ export function landscape(blue, key) {
     `<rect y="274" width="500" height="286" fill="url(#${key}shade)"/></svg>`
   );
 }
+// The preview and the confirmed SVG share exactly the same geometry.
+export function nailLength(n, rate, power, pending = 0) {
+  const depth =
+    1 - Math.exp(-rate * power[n.t] * (n.h + (n.total ? 0 : pending)));
+  const lifted = n.total ? 1 - Math.max(0, n.left - pending) / n.total : 0;
+  return 42 - 29 * depth * (1 - lifted) + 14 * lifted;
+}
+export const shaftPath = (len) => `M-2 0L-4 -${len}H4L2 0Z`;
 export function doll(d, blue, key, rate, power = [1, 2, 1]) {
   const m = d.m,
     rnd = random(77),
-    happy = d.n.some((n) => n.t === 2 && n.h && n.left !== 0);
+    purified = blue && d.n.length > 0 && d.n.every((n) => n.left === 0),
+    happy = purified || d.n.some((n) => n.t === 2 && n.h && n.left !== 0);
   const hits = d.n.reduce(
       (a, n) => a + n.h * (n.total ? n.left / n.total : 1),
       0,
@@ -215,6 +224,14 @@ export function doll(d, blue, key, rate, power = [1, 2, 1]) {
         </linearGradient>
       </defs>` +
     (stage ? drip(-8, 145, 40) + drip(5, 148, 49) : "") +
+    (purified
+      ? `<g class="purified">
+      <ellipse cx="-19" cy="74" rx="6" ry="3" fill="#fa7682" opacity=".8"/>
+      <ellipse cx="19" cy="74" rx="6" ry="3" fill="#fa7682" opacity=".8"/>
+      ${many(7, (i) => group("translate(0 119) rotate(" + (i - 3) * 21 + ")", path("M0 0 Q-10 -14 0 -28 Q10 -14 0 0", "#eaffff", 0.84)))}
+      ${circle(0, 116, 5, "#ffe6a2")}
+    </g>`
+      : "") +
     face +
     many(Math.min(100, Math.max(0, stage - 2) * 9), () =>
       circle(
@@ -228,15 +245,11 @@ export function doll(d, blue, key, rate, power = [1, 2, 1]) {
     d.n
       .map((n, i) => {
         if (n.left === 0) return "";
-        const len =
-          42 -
-          29 *
-            (1 - Math.exp(-rate * power[n.t] * n.h)) *
-            (n.total ? n.left / n.total : 1);
+        const len = nailLength(n, rate, power);
         return group(
           `translate(${spots[i].join(" ")}) rotate(${i % 2 ? -42 : 42})`,
           `<ellipse rx="6" ry="4" fill="#150b0a" opacity=".65"/>
-          <path d="M-2 0L-4 -${len}H4L2 0Z" fill="url(#${key}-shaft-${+blue})" stroke="#1b1920" stroke-width=".75"/>
+          <path data-shaft="${i}" d="${shaftPath(len)}" fill="url(#${key}-shaft-${+blue})" stroke="#1b1920" stroke-width=".75"/>
           <g data-head="${i}" transform="translate(0 -${len})">
             <ellipse rx="11" ry="5" fill="#1a1921"/>
             <rect x="-11" y="-5" width="22" height="6" fill="url(#${key}-shaft-${+blue})"/>

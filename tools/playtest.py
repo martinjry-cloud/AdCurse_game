@@ -52,6 +52,8 @@ def play(browser, url, env, mobile):
     press("join:0")
     expect(page.locator(".hit")).to_contain_text("일반 못 놓기")
     press("place:0")
+    head = page.locator(".hit [data-head]").first
+    initial_depth = head.get_attribute("transform")
     # Delay acknowledgement so a user can leave during the first batch.
     page.evaluate("""() => {
       const original = window.fetch;
@@ -67,6 +69,8 @@ def play(browser, url, env, mobile):
     }""")
     press("strike")
     expect(page.locator("body")).to_have_attribute("data-holding", "yes")
+    assert head.get_attribute("transform") != initial_depth
+    expect(page.locator("#counter")).to_have_text("1 회")
     page.evaluate("""() => {
       document.querySelector('.hit').click();
       document.querySelector('.play [data-a="home"]').click();
@@ -98,6 +102,8 @@ def play(browser, url, env, mobile):
         }""")
         page.wait_for_timeout(1050)
     expect(page.locator("#counter")).to_have_text("정화 완료")
+    expect(page.locator(".hit .purified")).to_be_visible()
+    expect(page.locator(".hit [data-head]")).to_have_count(0)
     press("home")
     press("join:0")
     expect(page.locator("#counter")).to_have_text("2 회")
@@ -166,6 +172,14 @@ def play(browser, url, env, mobile):
     assert len(attempts) == 3 and len(set(attempts)) == 1
     press("join:0")
     expect(page.locator("#counter")).to_have_text("3 회")
+    page.emulate_media(reduced_motion="reduce")
+    press("sound")
+    press("strike")
+    expect(page.locator("#counter")).to_have_text("4 회")
+    expect(page.locator(".tool, .chip, .impact")).to_have_count(0)
+    press("home")
+    press("join:0")
+    expect(page.locator("#counter")).to_have_text("4 회")
     assert not errors, errors
     page.close()
     print("PASS", "touch" if mobile else "desktop")

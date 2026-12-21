@@ -1,3 +1,4 @@
+import { unlock } from "./rhythm.js";
 const milestones = [
   [10, "붉은 실이 떨린다…"],
   [30, "어디선가 인기척이 난다."],
@@ -21,19 +22,44 @@ export function nextReaction(total) {
 // Transient feedback only. The API remains authoritative for progress and rewards.
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const streaks = new WeakMap();
-let context, noise;
+let noise, limiter;
+const contactMs = 32;
+const materialResponse = [
+  { kick: 6, ring: 1.05, bass: 125 },
+  { kick: 4, ring: 1.2, bass: 96 },
+  { kick: 2.6, ring: 1.45, bass: 76 },
+];
 
-function playSound(volume, material, depth, blue, finish = false, combo = 0) {
+function playSound(
+  volume,
+  material,
+  depth,
+  blue,
+  finish = false,
+  combo = 0,
+  accent = false,
+) {
   if (!volume || !window.AudioContext) return;
   try {
-    context ??= new AudioContext();
-    const t = context.currentTime + (finish ? 0 : 0.055);
+    const context = unlock();
+    if (!context) return;
+    if (!limiter) {
+      limiter = context.createDynamicsCompressor();
+      limiter.threshold.value = -12;
+      limiter.ratio.value = 8;
+      limiter.attack.value = 0.002;
+      limiter.release.value = 0.1;
+      limiter.connect(context.destination);
+    }
+    const t =
+      context.currentTime +
+      (finish || combo || reduced.matches ? 0 : contactMs / 1000);
     const envelope = (source, at, duration, amplitude) => {
       const gain = context.createGain();
       gain.gain.setValueAtTime(0, at);
       gain.gain.linearRampToValueAtTime(volume * amplitude, at + 0.003);
       gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-      source.connect(gain).connect(context.destination);
+      source.connect(gain).connect(limiter);
     };
     const tone = (pitch, duration, level, delay = 0, bend = 1) => {
       const osc = context.createOscillator(),
@@ -58,6 +84,7 @@ function playSound(volume, material, depth, blue, finish = false, combo = 0) {
       return;
     }
     if (blue) {
+      tone(350 + depth * 190, 0.13, 0.17, 0, 1.5);
       tone(580 + depth * 300, 0.28, 0.27);
       tone(1160 + depth * 600, 0.19, 0.09);
       return;
@@ -80,7 +107,17 @@ function playSound(volume, material, depth, blue, finish = false, combo = 0) {
     tap.connect(filter);
     envelope(filter, t, [0.16, 0.08, 0.05][material], 0.75);
     tap.start(t);
-    const f = [126, 235, 705][material] * (1 + depth * 0.22);
+    tone(
+      materialResponse[material].bass,
+      accent ? 0.19 : 0.115,
+      accent ? 0.52 : 0.27,
+      0,
+      0.48,
+    );
+    const f =
+      [126, 235, 705][material] *
+      (1 + depth * 0.22) *
+      (0.985 + Math.random() * 0.03);
     tone(
       f,
       material === 2 ? 0.36 : 0.145,
@@ -179,7 +216,9 @@ export function strike(hit, index, d, volume, blue, progress) {
     previous = streaks.get(layer);
   const count = previous && now - previous.time < 900 ? previous.count + 1 : 1;
   streaks.set(layer, { count, time: now });
-  playSound(volume, d.m, progress, blue);
+  const accent = count % 10 === 0;
+  const response = materialResponse[d.m];
+  playSound(volume, d.m, progress, blue, false, 0, accent);
   if (count >= 3) {
     layer.querySelector(".streak")?.remove();
     const badge = effect(
@@ -209,13 +248,13 @@ export function strike(hit, index, d, volume, blue, progress) {
     blue
       ? [
           { opacity: 0, transform: "translate(12%,-12%)" },
-          { opacity: 1, transform: "none", offset: 0.24 },
+          { opacity: 1, transform: "none", offset: contactMs / 330 },
           { opacity: 1, transform: "translate(15%,-16%)", offset: 0.72 },
           { opacity: 0, transform: "translate(20%,-20%)" },
         ]
       : [
           { transform: "rotate(54deg)", opacity: 0.65 },
-          { transform: "rotate(0deg)", opacity: 1, offset: 0.25 },
+          { transform: "rotate(0deg)", opacity: 1, offset: contactMs / 235 },
           { transform: "rotate(0deg)", opacity: 1, offset: 0.42 },
           { transform: "rotate(28deg)", opacity: 0 },
         ],
@@ -224,6 +263,8 @@ export function strike(hit, index, d, volume, blue, progress) {
   tool.style.setProperty("--side", dir);
   tool.innerHTML = blue ? tongs : hammer;
   const figure = hit.querySelector(".figure");
+  const force = (accent ? 1.32 : 1) * (blue ? 4 + progress * 2 : response.kick);
+  const twist = dir * force * 0.43;
   figure
     .getAnimations()
     .filter((a) => a.id === "kick")
@@ -232,16 +273,20 @@ export function strike(hit, index, d, volume, blue, progress) {
     [
       { translate: "0 0", rotate: "0deg" },
       {
-        translate: dir * (blue ? 3 : -3) + "px " + (blue ? -5 : 6) + "px",
-        rotate: dir * 3 + "deg",
+        translate:
+          dir * (blue ? 1 : -1) * force * 0.55 +
+          "px " +
+          (blue ? -force : force) +
+          "px",
+        rotate: twist + "deg",
         offset: 0.15,
       },
-      { translate: "0 -2px", rotate: -dir * 1.4 + "deg", offset: 0.55 },
+      { translate: "0 -2px", rotate: -twist * 0.38 + "deg", offset: 0.55 },
       { translate: "0 0", rotate: "0deg" },
     ],
-    { id: "kick", delay: 55, duration: 230 },
+    { id: "kick", delay: contactMs, duration: blue ? 260 : 195 },
   );
-  burst(layer, x, y, d.m, blue, count % 10 === 0 ? 15 : 6, 55);
+  burst(layer, x, y, d.m, blue, accent ? 14 : 5, contactMs);
   effect(
     layer,
     "impact",
@@ -249,10 +294,14 @@ export function strike(hit, index, d, volume, blue, progress) {
     y,
     [
       { opacity: 1, transform: "scale(.1)" },
-      { opacity: 0, transform: "scale(1.25)" },
+      {
+        opacity: 0,
+        transform:
+          "scale(" + (blue ? 1.15 : response.ring) * (accent ? 1.35 : 1) + ")",
+      },
     ],
     190,
-    55,
+    contactMs,
   );
 }
 
@@ -274,7 +323,7 @@ export function confirmed(hit, d, blue, batch, done, volume, judgment) {
   if (blue) {
     if (!done) return;
     playSound(volume, 0, 0, true, true);
-    layer.replaceChildren();
+    layer.querySelector(".streak")?.remove();
     if (!reduced.matches) {
       burst(
         layer,
@@ -289,8 +338,8 @@ export function confirmed(hit, d, blue, batch, done, volume, judgment) {
         .querySelector(".figure")
         .animate(
           [
-            { filter: "brightness(2.6) drop-shadow(0 0 28px white)" },
-            { filter: "brightness(1.25) drop-shadow(0 0 16px #9ff)" },
+            { filter: "brightness(1.55) drop-shadow(0 0 24px white)" },
+            { filter: "brightness(1.05) drop-shadow(0 0 12px #9ff)" },
           ],
           { duration: 1300, fill: "forwards" },
         );
