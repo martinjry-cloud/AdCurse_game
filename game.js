@@ -1,3 +1,5 @@
+import { arena } from "./arena.js";
+import { trial } from "./rules.js";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, randomInt } from "node:crypto";
 import { rules as r } from "./rules.js";
@@ -46,12 +48,17 @@ export function game(file = ":memory:") {
   const run = (s, ...a) => db.prepare(s).run(...a),
     all = (s, ...a) => db.prepare(s).all(...a),
     one = (s, ...a) => db.prepare(s).get(...a);
+  const live = arena(db);
   function entries(w) {
     return all("select * from dolls where w=?", w)
       .map((row) => ({ ...row, ...JSON.parse(row.data) }))
       .filter((d) => d.n.some((n) => n.h));
   }
   function settle(w) {
+    run(
+      "insert or ignore into history select w,red,blue from seasons where w=?",
+      w,
+    );
     const list = entries(w);
     const result = r.quotas.map((base, i) => {
       const group = list
@@ -110,18 +117,22 @@ export function game(file = ":memory:") {
       Object.assign(p, { day, side: null, posted: false, slot: true });
       p.bag[0]++;
     }
+    live.tick(w, now);
+    if (b.op === "pulse") return live.pulse(uid, p, now);
+    p.stock ??= [0, 0, 0, 0];
+    let judgment;
     const dolls = all(
       "select data from dolls where owner=? and w=?",
       uid,
       w,
     ).map((x) => JSON.parse(x.data));
     const d = dolls.find((x) => x.id === b.doll);
-    function add() {
+    function add(material) {
       check(dolls.length < p.cap, "보관함이 가득 찼습니다");
       dolls.push({
         number: dolls.length + 1,
         id: randomUUID(),
-        m: draw(r.weights),
+        m: material ?? draw(r.weights),
         tags: [0, 0, 0, 0],
         n: [],
       });
@@ -159,6 +170,16 @@ export function game(file = ":memory:") {
       if (["draw", "slot", "tags", "place", "hit"].includes(op)) p.side ??= 0;
       if (op === "copy" || op === "pull") p.side ??= 1;
       switch (op) {
+        case "watch":
+        case "region":
+        case "offer":
+        case "skip":
+        case "redeem":
+        case "attack":
+        case "defend":
+        case "dispel":
+          live.action(uid, p, b, now, add, dolls);
+          break;
         case "join":
           check(side === 0 || side === 1);
           p.side ??= side;
@@ -196,6 +217,7 @@ export function game(file = ":memory:") {
           break;
         case "hit":
           check(d && Number.isInteger(i) && d.n[i]);
+          judgment = live.strike(uid, p, b, now, 0, b.count);
           d.n[i].h += b.count;
           run("update seasons set red=red+? where w=?", b.count, w);
           break;
@@ -228,6 +250,7 @@ export function game(file = ":memory:") {
           const n = p.copy?.n[i];
           check(p.copy?.id === b.doll && Number.isInteger(i) && n?.left > 0);
           const c = Math.min(n.left, b.count);
+          judgment = live.strike(uid, p, b, now, 1, c);
           n.left -= c;
           if (p.copy.n.every((x) => !x.left)) p.clean++;
           run("update seasons set blue=blue+? where w=?", c, w);
@@ -331,8 +354,17 @@ export function game(file = ":memory:") {
         );
     }
     run("insert or replace into players values(?,?)", uid, JSON.stringify(p));
-    const score = one("select red,blue from seasons where w=?", w);
-    if (compact) return { ...p, dolls, end, ...score, compact: true };
+
+    if (compact)
+      return {
+        ...p,
+        dolls,
+        end,
+        ...one("select red,blue from seasons where w=?", w),
+        compact: true,
+        judgment,
+        now,
+      };
     const prev = one("select * from seasons where w=?", w - 1);
     if (prev)
       prev.result = JSON.parse(prev.result).map(({ group, ...q }) => ({
@@ -348,12 +380,16 @@ export function game(file = ":memory:") {
     ).filter((x) => !p.hide.includes(x.id));
     return {
       ...p,
+      ...live.pulse(uid, p, now),
+      trial,
+      profile: live.profile(uid),
+      ranks:
+        b.op === "state" && b.span ? live.ranks(uid, w, b.span) : undefined,
       dolls,
       end,
       prev,
       counts,
       comments,
-      ...score,
     };
   }
   function maintain(now) {
@@ -363,6 +399,7 @@ export function game(file = ":memory:") {
       week,
     ))
       settle(w);
+    live.maintain(week, now);
     run("delete from actions where stamp<?", now - 7 * dayMs);
     run("delete from seasons where w<?", week - 1);
     run("delete from events where w<?", week - 1);
@@ -373,6 +410,7 @@ export function game(file = ":memory:") {
     );
   }
   function erase(uid) {
+    live.erase(uid);
     for (const table of [
       "actions",
       "dolls",

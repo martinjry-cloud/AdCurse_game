@@ -24,6 +24,14 @@ def play(browser, url, env, mobile):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(4000)
+    page.add_init_script("""(() => {
+        window.plays = [];
+        const start = AudioBufferSourceNode.prototype.start;
+        AudioBufferSourceNode.prototype.start = function(...args) {
+            if(this.loop) window.plays.push({offset:args[1],duration:this.buffer.duration});
+            return start.apply(this,args);
+        }
+    })()""")
     page.goto(url)
     page.locator("#code").fill(code)
     page.locator("#entry button").click()
@@ -43,7 +51,7 @@ def play(browser, url, env, mobile):
       const original = window.fetch;
       window.fetch = async (...args) => {
         const response = await original(...args);
-        if (JSON.parse(args[1].body).op === "hit") {
+        if (args[1]?.body && JSON.parse(args[1].body).op === "hit") {
           window.fetch = original;
           document.body.dataset.holding = 'yes';
           await new Promise(resolve => window.releaseHit = resolve);
@@ -85,6 +93,44 @@ def play(browser, url, env, mobile):
     press("join:0")
     expect(page.locator("#counter")).to_have_text("2 회")
     expect(page.locator(".note")).to_have_text("local-test-note")
+    expect(page.locator(".lane")).to_be_visible()
+    def expect_playback(previous):
+        for _ in range(50):
+            if page.evaluate("window.plays.length") > previous:
+                return
+            page.wait_for_timeout(100)
+        raise AssertionError("background audio did not start")
+
+    expect_playback(0)
+    playback = page.evaluate("window.plays.at(-1)")
+    assert abs(playback["duration"] - 300) < .15
+    assert page.evaluate("document.body.scrollWidth <= innerWidth")
+    press("rank")
+    expect(page.locator("dialog")).not_to_contain_text("local-test-note")
+    page.locator("#region").select_option("1")
+    press("region")
+    expect(page.locator(".rank").first).to_contain_text("서울")
+    press("filter:region")
+    expect(page.locator(".rank").first).to_contain_text("서울")
+    page.locator('dialog [data-a="items"]').click()
+    press("offer:nail")
+    press("skip")
+    press("items")
+    press("offer:attack")
+    plays = page.evaluate("window.plays.length")
+    press("startMock")
+    expect(page.locator("#rewardTimer")).to_be_visible()
+    expect(page.locator("[data-a=redeem]")).to_be_enabled(timeout=6000)
+    press("redeem")
+    expect_playback(plays)
+    elapsed = page.evaluate("(Date.now()/1000 - window.plays.at(-1).offset + 150)%300")
+    assert abs(elapsed - 150) < 2
+    press("items")
+    page.locator('dialog [data-a^="attack:"]:enabled').click()
+    expect(page.locator("dialog")).not_to_be_visible()
+    press("items")
+    expect(page.locator("#war")).to_contain_text("안개")
+    press("close")
     assert not errors, errors
     page.close()
     print("PASS", "touch" if mobile else "desktop")
@@ -96,7 +142,7 @@ def main():
             sock.bind(("127.0.0.1", 0))
             port = sock.getsockname()[1]
         url = f"http://127.0.0.1:{port}"
-        env = dict(os.environ, DB=str(Path(directory) / "test.sqlite"),
+        env = dict(os.environ, TRIAL_REWARDS="1", DB=str(Path(directory) / "test.sqlite"),
                    PORT=str(port), HOST="127.0.0.1", SECURE_COOKIE="0", BACKUP_DIR="")
         server = subprocess.Popen(["node", "server.js"], cwd=ROOT, env=env)
         try:

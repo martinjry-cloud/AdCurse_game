@@ -50,6 +50,9 @@ const files = Object.fromEntries(
     "index.html",
     "style.css",
     "app.js",
+    "chart.js",
+    "rhythm.js",
+    ...Array.from({ length: 10 }, (_, i) => "music/" + i + ".mp3"),
     "art.js",
     "feedback.js",
     ...renders,
@@ -78,9 +81,12 @@ createServer(async (req, res) => {
     return;
   }
   if (Object.hasOwn(files, path)) {
-    if (path.endsWith(".png")) {
+    if (path.endsWith(".png") || path.endsWith(".mp3")) {
       res.setHeader("Cache-Control", "private, max-age=3600");
-      res.setHeader("Content-Type", "image/png");
+      res.setHeader(
+        "Content-Type",
+        path.endsWith(".png") ? "image/png" : "audio/mpeg",
+      );
       return res.end(files[path]);
     }
     res.setHeader(
@@ -169,7 +175,7 @@ createServer(async (req, res) => {
     if (body.op === "erase") cookie("");
     res.end(
       JSON.stringify(
-        data.compact || data.deleted
+        body.op === "pulse" || data.compact || data.deleted
           ? data
           : { ...data, rules: { ...rules, mockAds: false } },
       ),

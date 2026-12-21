@@ -1,3 +1,4 @@
+import { strip, clock, sample, unlock, music } from "./rhythm.js";
 import { strike, confirmed, nextReaction } from "./feedback.js";
 import { landscape, doll } from "./art.js";
 const $ = (s) => document.querySelector(s),
@@ -66,6 +67,7 @@ async function api(op, data = {}) {
   let res, a;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      const start = performance.now();
       res = await fetch("/api", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -74,6 +76,7 @@ async function api(op, data = {}) {
         signal: AbortSignal.timeout(8000),
       });
       a = await res.json();
+      if (a.now) sample(a.now, start);
       break;
     } catch {
       if (attempt || !["hit", "pull", "state"].includes(op))
@@ -106,6 +109,8 @@ async function api(op, data = {}) {
 function gate() {
   if (modal.open) modal.close();
   s = null;
+  times = [];
+  music(false, 0);
   pending = 0;
   selected = 0;
   nail = 0;
@@ -125,7 +130,7 @@ function gate() {
       <div id="warning" role="alert"></div>
       <small>같은 코드로 다시 입장하면 이어서 플레이할 수 있습니다. 다른 사람에게 코드를 공유하지 마세요.</small>
       <details><summary>테스트 및 개인정보 안내</summary>
-        <p>광고와 결제는 없습니다. 로그인 쿠키는 7일간 유지됩니다. 초대 번호에 연결된 플레이 기록과 게시글을 서버에 저장합니다. 게시글은 참여자에게 공개됩니다. 실명이나 연락처는 입력하지 마세요.</p>
+        <p>실제 광고와 결제는 없습니다. 도구함의 보상은 게임 테스트용입니다. 로그인 쿠키는 7일간 유지됩니다. 초대 번호에 연결된 플레이 기록과 게시글을 서버에 저장합니다. 자동 별명과 선택 지역, 순위, 진영, 게시글은 참여자에게 공개됩니다. 주간 순위와 누적 기록은 참여 종료까지 보관합니다. 실명이나 연락처는 입력하지 마세요.</p>
         <p>비공개 메모는 현재 브라우저에만 남습니다. 주간 진행도와 게시글은 월요일 0시(한국 시간)에 초기화되고, 개인 결과는 다음 주까지 보관합니다. 설정에서 기록과 코드를 삭제할 수 있습니다. 자동 백업에는 최대 7일간 남을 수 있습니다. 문의는 초대장을 보낸 운영자에게 해 주세요.</p>
       </details>
     </form></section>`;
@@ -147,7 +152,7 @@ function gate() {
 
 function bar() {
   $("#bar").innerHTML =
-    `<button class="brand" data-a="home">${icon("logo")}인연록</button><nav>${["home", "results", "board"].map((x, i) => `<button data-a="${x}" class="${page === x || (!i && ["red", "blue"].includes(page)) ? "on" : ""}">${["의식의 뜰", "주간 결산", "진영 게시판"][i]}</button>`).join("")}</nav><div class="tools"><button data-a="sound" aria-label="소리 전환">${icon(volume ? "sound" : "mute")}</button><button data-a="settings" aria-label="설정">${icon("settings")}</button></div>`;
+    `<button class="brand" data-a="home">${icon("logo")}인연록</button><nav>${["home", "results", "board", "rank", "items"].map((x, i) => `<button data-a="${x}" class="${page === x || (!i && ["red", "blue"].includes(page)) ? "on" : ""}">${["의식의 뜰", "주간 결산", "게시판", "순위", "도구함"][i]}</button>`).join("")}</nav><div class="tools"><button data-a="sound" aria-label="소리 전환">${icon(volume ? "sound" : "mute")}</button><button data-a="settings" aria-label="설정">${icon("settings")}</button></div>`;
 }
 function timer() {
   const t = $("#time");
@@ -171,6 +176,7 @@ function season() {
 function home() {
   return (
     season() +
+    '<div id="news"></div>' +
     '<div class="cards">' +
     titles
       .map(
@@ -247,7 +253,9 @@ function playing() {
             ? "slot"
             : "empty";
   const note = !blue ? notes(d).filter(Boolean).join(" · ") : "";
-  return `<div class="play"><div class="card ${blue ? "cool" : ""}">${landscape(+blue, "play")}
+  return (
+    strip +
+    `<div class="play"><div class="card ${blue ? "cool" : ""}">${landscape(+blue, "play")}
  <button class="hit" data-a="${action}">${figure(d || { m: 2, n: [] }, blue)}<span class="stage">${blue ? "익명 복제본 · " + s.clean + "개 정화" : r.materials[d.m] + " · " + Math.floor(total / 1000) + "단계"}</span>
  ${note ? '<span class="note">' + esc(note) + "</span>" : ""}
  <div class="copy"><strong id="counter">${blue ? (done ? "정화 완료" : n ? n.total - n.left + " / " + n.total : "정화의 사도") : total + " 회"}</strong>
@@ -271,12 +279,14 @@ function playing() {
      : `<hr><h3>못 놓기</h3><div class="wrap">${s.bag.map((x, i) => btn("place:" + i, r.nails[i] + " × " + x, "", !x || d.n.length >= 5)).join("")}</div>
  <small>매일 일반 못 1개 · 정화의 못은 표정만 바꿉니다.</small><div class="wrap">${btn("slot", s.slot ? "오늘의 못 뽑기" : "뽑기 완료", "", !s.slot)}</div>`
  }
- </section></div>`;
+ </section></div>`
+  );
 }
 function results() {
   const prev = s.prev;
   return (
     season() +
+    '<div id="news"></div>' +
     `<section class="panel"><h2>지난주 진영 · ${verdict(prev)}</h2>${prev ? "저주 " + prev.red + " P · 정화 " + prev.blue + " P" : ""}<hr><h3>나의 지난주 저주</h3>
  ${prev?.result.flatMap((q, i) => q.mine.map((x) => `<p>인형 ${x.number} · #${r.tags[3][i]} · 가중치 ${x.score.toFixed(2)} · ${x.win ? "발동! 운명의 장난이 시작됩니다." : "빗나감! 담당 악마가 서류를 반려했습니다."}</p>`)).join("") || "지난주 신청 내역이 없습니다."}
  <hr><h3>이번 주 결과별 신청</h3>${r.quotas.map((x, i) => `<p>#${r.tags[3][i]}　신청 ${s.counts[i]} · 기본 총량 ${x}</p>`).join("")}
@@ -299,6 +309,227 @@ function bulletin() {
      .join("") || "아직 게시글이 없습니다."
  }</section>`;
 }
+let times = [],
+  mission,
+  span = "week",
+  filter = "total",
+  polling = false;
+function soundtrack() {
+  music(!!s && !!$(".hit") && (!modal.open || !$("#rewardTimer")), volume);
+}
+function status(m) {
+  if (!m) return "";
+  const t = s.trial;
+  const title =
+    names[1 - m.target] + " → " + names[m.target] + " · " + t.attacks[m.kind];
+  if (m.status !== "active" || clock() >= m.until)
+    return title + (m.status === "cleared" ? " · 방어 성공" : " · 안개 소멸");
+  const remaining = Math.ceil((m.until - clock()) / 1000);
+  const condition =
+    m.kind === 0
+      ? "부적으로 해제"
+      : (m.kind === 1 ? "한 명이" : "같은 박자에 " + t.group + "명이") +
+        " PERFECT " +
+        m.progress +
+        "/" +
+        t.goal +
+        " · 참여 " +
+        m.members +
+        "명" +
+        (m.kind === 2
+          ? " · 최근 " + m.together + "/" + t.group + "명"
+          : m.joined
+            ? " · 나 " + m.mine + "회"
+            : "");
+  const eligible = s.side === m.target;
+  const action = !eligible
+    ? ""
+    : m.kind === 0
+      ? s.stock[3]
+        ? btn("dispel", "부적 사용")
+        : btn("items", "부적 받기")
+      : m.joined
+        ? ""
+        : btn("defend", "방어 참여", "", m.kind === 2 && m.members >= t.group);
+  return title + " · 안개 " + remaining + "초<br>" + condition + " " + action;
+}
+function updateLive() {
+  if (!s) return;
+  const sync = s.sync;
+  if ($("#news")) {
+    const gap = s.red - s.blue;
+    const battles = s.battles.filter(Boolean);
+    $("#news").textContent = battles.length
+      ? battles
+          .map(
+            (m) =>
+              names[m.target] +
+              (m.status === "cleared"
+                ? " · 방어 성공"
+                : m.status === "active" && m.until > clock()
+                  ? " · 안개 발생, 도구함에서 방어에 참여하세요"
+                  : " · 안개 소멸"),
+          )
+          .join(" / ")
+      : gap
+        ? names[+(gap < 0)] +
+          " 진영이 " +
+          Math.abs(gap).toLocaleString() +
+          "점 앞서고 있습니다."
+        : "";
+  }
+  if ($("#chorus")) {
+    $("#chorus").textContent = sync
+      ? "함께 " +
+        sync.n +
+        "명 · 저주 " +
+        sync.red +
+        " / 정화 " +
+        sync.blue +
+        " · " +
+        sync.accuracy +
+        "% " +
+        sync.regions.map((x) => s.trial.regions[x.region] + " " + x.n).join(" ")
+      : "박자를 놓쳐도 일반 타격은 계속됩니다";
+    const m = s.battles[+(page === "blue")];
+    $("#mission").innerHTML = status(m);
+    $(".play").classList.toggle(
+      "mist",
+      m?.status === "active" && clock() < m.until,
+    );
+    $(".play").classList.toggle(
+      "glowing",
+      s.tool?.kind === 1 && s.tool.until > clock(),
+    );
+  }
+  if ($("#war"))
+    $("#war").innerHTML =
+      s.battles.map(status).filter(Boolean).join("<hr>") ||
+      "현재 두 진영 모두 평온합니다.";
+  if ($("#rewardTimer") && s.offer) {
+    const left = Math.ceil(
+      (s.offer.started + r.mockSeconds * 1000 - clock()) / 1000,
+    );
+    $("#rewardTimer").textContent =
+      left > 0 ? left + "초 후 수령 가능" : "시연 완료";
+    $("[data-a=redeem]").disabled = left > 0;
+  }
+}
+async function poll() {
+  if (
+    !s ||
+    document.hidden ||
+    polling ||
+    busy ||
+    (!$(".hit") && !$("#war") && !$("#news"))
+  )
+    return;
+  const account = s.local,
+    start = performance.now();
+  polling = true;
+  try {
+    const response = await fetch("/api", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ op: "pulse", account }),
+      signal: AbortSignal.timeout(4500),
+    });
+    if (!response.ok) return;
+    const live = await response.json();
+    if (s?.local !== account || live.now < s.now) return;
+    sample(live.now, start);
+    if ($("#news") && (s.red !== live.red || s.blue !== live.blue)) {
+      s.red = live.red;
+      s.blue = live.blue;
+      $(".season").outerHTML = season();
+      timer();
+    }
+    s.battles = live.battles;
+    s.sync = live.sync;
+    s.now = live.now;
+    updateLive();
+    soundtrack();
+  } catch {
+  } finally {
+    polling = false;
+  }
+}
+setInterval(poll, 1000);
+setInterval(() => {
+  if ($("#rewardTimer")) updateLive();
+}, 250);
+document.addEventListener("visibilitychange", () => {
+  soundtrack();
+  if (!document.hidden) poll();
+});
+modal.addEventListener("close", () => {
+  soundtrack();
+  poll();
+});
+function items() {
+  const t = s.trial;
+  show(
+    "진영 도구함",
+    `<p>오늘 소속 · ${names[s.side] || "미선택"}<br>첫 선택으로 자정까지 정해집니다. 소속 진영에서 방어하세요.</p>
+ <div id="war"></div><hr><h3>상대 진영에 안개 보내기</h3>
+ <p>최대 ${t.duration / 1000}초 뒤 자동 해제 · 타격은 그대로 유지됩니다.</p>
+ <div class="wrap">${t.attacks.map((x, i) => btn("attack:" + i, x + " × " + s.stock[i], "", !s.stock[i] || s.side === null)).join("")}</div>
+ <p>긴급 해제 부적 × ${s.stock[3]} ${s.tool?.until > clock() ? " · " + (s.tool.kind ? "빛" : "광클") + " 망치 적용 중" : ""}</p>
+ <hr><h3>모의 보상 · 실제 광고와 결제 없음</h3>
+ <p>종류를 고르면 확률을 확인할 수 있어요. 도구는 수령 즉시 60초 적용되고 이전 도구를 대체합니다. 주간 초기화 시 소지품이 사라집니다.</p>
+ <div class="wrap">${["doll", "nail", "tool", "attack", "defense"].map((x, i) => btn("offer:" + x, ["인형", "못", "망치", "공격", "방어"][i], "", !t.mocks || (i === 0 && s.dolls.length >= s.cap))).join("")}${btn("none", "공통 총량 · 준비 중", "", true)}</div>`,
+  );
+  updateLive();
+}
+function odds() {
+  const e = s.offer;
+  show(
+    "모의 보상",
+    `<p>무작위 1개 · 확률표 v${e.version}</p>${e.names.map((x, i) => "<p>" + x + " · " + e.weights[i] + "%</p>").join("")}${e.kind === "tool" ? "<p>이번 주 빠른 연타에 따라 광클 망치 확률이 최대 70%까지 올라갑니다.</p>" : ""}<p>실제 광고나 결제는 없습니다.</p><div class="wrap">${btn("startMock", r.mockSeconds + "초 시연 시작")}${btn("skip", "취소")}</div>`,
+  );
+}
+function ranking() {
+  const { rows, history } = s.ranks,
+    regions = s.trial.regions;
+  const groups = new Map();
+  for (const row of rows) {
+    if (
+      (filter === "region" && !row.region) ||
+      (filter === "red" && row.side) ||
+      (filter === "blue" && !row.side)
+    )
+      continue;
+    const key = filter === "region" ? regions[row.region] : row.nick;
+    const g = groups.get(key) || {
+      raw: 0,
+      points: 0,
+      notes: 0,
+      accuracy: 0,
+      peak: 0,
+      best: 0,
+      sides: [],
+      region: row.region,
+      mine: row.mine,
+      key,
+    };
+    for (const k of ["raw", "points", "notes", "accuracy"]) g[k] += row[k];
+    for (const k of ["best", "peak"]) g[k] = Math.max(g[k], row[k]);
+    g.sides.push(row.side ? "정화" : "저주");
+    groups.set(key, g);
+  }
+  const list = [...groups.values()].sort((a, b) => b.raw - a.raw);
+  show(
+    "순위표",
+    `<div class="wrap">${btn("items", "진영 도구함")} ${s.profile.nick} <select aria-label="공개 지역" id="region">${regions.map((x, i) => '<option value="' + i + '" ' + (s.profile.region === i ? "selected" : "") + ">" + x + "</option>").join("")}</select>${btn("region", "저장")}</div>
+ <p>지역 선택은 자유입니다. 현재 선택한 지역으로 누적 순위에도 공개됩니다.</p>
+ <div class="wrap">${["week", "last", "all"].map((x, i) => btn("span:" + x, ["이번 주", "지난주", "누적"][i], x === span ? "red" : "")).join("")}</div>
+ <div class="wrap">${["total", "red", "blue", "region"].map((x, i) => btn("filter:" + x, ["전체", "저주", "정화", "지역"][i], x === filter ? "red" : "")).join("")}</div>
+ <p>클릭 수 기준 · 유효 타격과 정확도는 별도 집계</p>
+ ${list.map((g, i) => `<div class="rank"><b>${i + 1}　${g.key} ${filter === "region" ? "" : (g.mine ? "(나) " : "") + regions[g.region] + " · " + g.sides.join("/")}</b>　${g.raw}회<br><small>유효 ${(g.points / 100).toFixed(2)} · 정확도 ${g.notes ? Math.round(g.accuracy / g.notes) + "%" : "—"} · 콤보 ${g.best} · 동시 최대 ${g.peak}명</small></div>`).join("") || "<p>아직 기록이 없습니다.</p>"}
+ <hr><h3>최근 진영 결산</h3>${history.map((x) => "<p>" + new Date((x.w * 7 + 4) * 86400000).toISOString().slice(0, 10) + " · " + verdict(x) + " " + x.red + " : " + x.blue + "</p>").join("") || "첫 결산을 기다리고 있어요."}`,
+  );
+}
+
 function render() {
   bar();
   main.innerHTML = {
@@ -309,6 +540,8 @@ function render() {
     blue: playing,
   }[page]();
   timer();
+  updateLive();
+  soundtrack();
 }
 function show(title, html) {
   modal.onchange = null;
@@ -352,7 +585,7 @@ let recentBatches = [];
 // Refresh old tabs at the KST day boundary before a new action.
 setInterval(async () => {
   if (!s || busy || saving || pending || document.hidden || modal.open) return;
-  const day = Math.floor((Date.now() + 9 * 3600000) / 86400000);
+  const day = Math.floor((clock() + 9 * 3600000) / 86400000);
   if (day === s.day) return;
   busy = true;
   try {
@@ -395,6 +628,8 @@ async function sendBatch() {
   try {
     await api(page === "blue" ? "pull" : "hit", {
       count,
+      times: times.splice(0),
+      mission,
       doll: current().id,
       index: nail,
     });
@@ -402,9 +637,16 @@ async function sendBatch() {
     if (page === "blue" && !current().n[nail].left) {
       nail = current().n.findIndex((x) => x.left);
       pending = 0;
+      times = [];
     }
     inFlight = 0;
     updatePlay();
+    if (s.judgment && $("#grade"))
+      $("#grade").textContent =
+        s.judgment.grade +
+        " · +" +
+        (s.judgment.points / 100).toFixed(2) +
+        (s.judgment.combo ? " · " + s.judgment.combo + " 콤보" : "");
     const done = page === "blue" && nail === -1;
     if (done) completedAt = performance.now();
     confirmed($(".hit"), current(), page === "blue", count, done, volume);
@@ -430,6 +672,7 @@ document.addEventListener("click", async (e) => {
   if (!target) return;
   const [a, arg] = target.dataset.a.split(":"),
     i = +arg;
+  if (["join", "sound", "strike"].includes(a)) unlock();
   if (a === "strike") {
     if (busy) return;
     const blue = page === "blue",
@@ -445,6 +688,8 @@ document.addEventListener("click", async (e) => {
       r.rate
     )
       return;
+    if (!pending) mission = s.battles[+blue]?.id;
+    times.push(clock());
     pending++;
     displayPending();
     const progress = blue
@@ -470,7 +715,55 @@ document.addEventListener("click", async (e) => {
     if (pending) await flush();
     if (!s) return;
     switch (a) {
+      case "rank":
+      case "span":
+      case "region":
+        if (a === "region") await api("region", { index: +$("#region").value });
+        if (a === "span") span = arg;
+        await api("state", { span });
+        return ranking();
+      case "filter":
+        filter = arg;
+        return ranking();
+      case "items":
+        await api("state");
+        return items();
+      case "offer":
+        await api("offer", { kind: arg });
+        if (!s.offer) throw Error("모의 보상 이용 불가");
+        return odds();
+      case "startMock":
+        await api("watch", { target: s.offer.id });
+        show(
+          "모의 보상",
+          '<p id="rewardTimer"></p>' +
+            btn("redeem", "수령", "", true) +
+            btn("skip", "취소"),
+        );
+        soundtrack();
+        return updateLive();
+      case "skip":
+      case "redeem":
+        await api(a, { target: s.offer.id });
+        modal.close();
+        if (a === "redeem") toast(s.prize + " 획득");
+        break;
+      case "attack":
+      case "defend":
+      case "dispel":
+        await api(a, { index: i, target: s.battles[s.side]?.id });
+        modal.close();
+        toast(
+          a === "attack"
+            ? "안개를 보냈습니다"
+            : a === "defend"
+              ? "소속 진영에서 박자에 맞춰 인형을 누르세요"
+              : "안개가 사라졌습니다",
+        );
+        break;
       case "close":
+        if (s.offer && ($("#rewardTimer") || $("[data-a=startMock]")))
+          await api("skip", { target: s.offer.id });
         modal.close();
         return;
       case "home":
@@ -547,7 +840,7 @@ document.addEventListener("click", async (e) => {
       case "settings":
         show(
           "설정",
-          `<p>효과음 <input type="range" min="0" max="1" step=".05" value="${volume}" aria-label="음량"></p><p>인형 확률 · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>못 확률 · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신</p><p>입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다.</p>` +
+          `<p>음악과 효과음 <input type="range" min="0" max="1" step=".05" value="${volume}" aria-label="음량"></p><p>인형 확률 · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>못 확률 · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신</p><p>입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다.</p>` +
             btn("clear", "이 기기의 내 메모 삭제") +
             '<hr><div class="wrap">' +
             btn("logout", "로그아웃") +
@@ -558,6 +851,7 @@ document.addEventListener("click", async (e) => {
           volume = +e.target.value;
           localStorage.volume = volume;
           bar();
+          soundtrack();
         };
         return;
       case "clear":

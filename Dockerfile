@@ -1,7 +1,7 @@
 FROM node:24-bookworm-slim
 WORKDIR /app
 RUN mkdir /data /backups && chown node:node /data /backups
-COPY --chown=node:node access.js backup.js admin.js server.js game.js rules.js package.json ./
+COPY --chown=node:node access.js backup.js admin.js server.js game.js arena.js rules.js package.json ./
 COPY --chown=node:node public/ public/
 USER node
 ENV DB=/data/game.sqlite HOST=0.0.0.0 PORT=3000
