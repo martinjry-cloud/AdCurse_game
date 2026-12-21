@@ -217,37 +217,42 @@ function playing() {
       )
     : 0;
   const available = s.bag.findIndex((x) => x > 0);
-  const title = blue
-    ? done
-      ? "다음 복제본 받기"
-      : d
-        ? "못 뽑기"
-        : "복제본 받기"
-    : n
-      ? "망치질"
-      : available >= 0
-        ? r.nails[available] + " 대기"
-        : s.slot
-          ? "오늘의 못 뽑기"
-          : "못이 없습니다";
-  const action = blue
-    ? done || !d
-      ? "copy"
-      : "strike"
-    : n
-      ? "strike"
-      : available >= 0
-        ? "place:" + available
-        : s.slot
-          ? "slot"
-          : "empty";
+  const noTarget = blue && !d && !s.counts.some(Boolean);
+  const title = noTarget
+    ? "저주인형으로 이동"
+    : blue
+      ? done
+        ? "다음 복제본 받기"
+        : d
+          ? "못 뽑기"
+          : "복제본 받기"
+      : n
+        ? "망치질"
+        : available >= 0
+          ? r.nails[available] + " 놓기"
+          : s.slot
+            ? "오늘의 못 뽑기"
+            : "못이 없습니다";
+  const action = noTarget
+    ? "join:0"
+    : blue
+      ? done || !d
+        ? "copy"
+        : "strike"
+      : n
+        ? "strike"
+        : available >= 0
+          ? "place:" + available
+          : s.slot
+            ? "slot"
+            : "empty";
   const note = !blue ? notes(d).filter(Boolean).join(" · ") : "";
   return `<div class="play"><div class="card ${blue ? "cool" : ""}">${landscape(+blue, "play")}
  <button class="hit" data-a="${action}">${figure(d || { m: 2, n: [] }, blue)}<span class="stage">${blue ? "익명 복제본 · " + s.clean + "개 정화" : r.materials[d.m] + " · " + Math.floor(total / 1000) + "단계"}</span>
  ${note ? '<span class="note">' + esc(note) + "</span>" : ""}
  <div class="copy"><strong id="counter">${blue ? (done ? "정화 완료" : n ? n.total - n.left + " / " + n.total : "정화의 사도") : total + " 회"}</strong>
- <p>${blue ? (d ? "정화 집게 · 원본은 그대로 유지됩니다" : "복제본을 받고 인형을 눌러 보세요") : "다음 변화까지 " + (nextMark - total) + "회"}</p>
- <span class="cta">${icon(blue ? "lotus" : "hammer")}${title}</span></div></button><div aria-hidden="true" class="effects"></div></div>
+ <p>${blue ? (d ? "정화 집게 · 원본은 그대로 유지됩니다" : noTarget ? "아직 정화할 못이 없어요. 먼저 못을 박아 보세요." : "복제본을 받고 인형을 눌러 보세요") : "다음 변화까지 " + (nextMark - total) + "회"}</p>
+ <span class="cta">${icon(blue && !noTarget ? "lotus" : "hammer")}${title}</span></div></button><div aria-hidden="true" class="effects"></div></div>
  <section class="panel ${blue ? "cool" : ""}"><div class="row"><h3>${titles[+blue]}</h3>${btn("home", "뜰로 돌아가기")}</div>
  ${blue ? "<p>다른 인형이 없으면 내 인형을 복제합니다. 못이 하나도 없을 땐 저주인형을 먼저 한 번 두드려 보세요.</p>" : `<div class="wrap">${s.dolls.map((x, i) => btn("select:" + i, i + 1 + " " + r.materials[x.m], i === selected ? "active" : "")).join("")}${btn("draw", "＋ 뽑기 (" + s.free + ")", "", !s.free || s.dolls.length >= s.cap)}</div><small>보관함 ${s.dolls.length} / ${s.cap} · 첫 입장 시 1개 자동 지급</small>`}
  ${
@@ -260,8 +265,10 @@ function playing() {
  }
  ${
    blue
-     ? btn("join:0", "저주인형으로 이동")
-     : `<hr><h3>못 대기</h3><div class="wrap">${s.bag.map((x, i) => btn("place:" + i, r.nails[i] + " × " + x, "", !x || d.n.length >= 5)).join("")}</div>
+     ? noTarget
+       ? btn("join:1", "정화할 인형 다시 찾기")
+       : btn("join:0", "저주인형으로 이동")
+     : `<hr><h3>못 놓기</h3><div class="wrap">${s.bag.map((x, i) => btn("place:" + i, r.nails[i] + " × " + x, "", !x || d.n.length >= 5)).join("")}</div>
  <small>매일 일반 못 1개 · 정화의 못은 표정만 바꿉니다.</small><div class="wrap">${btn("slot", s.slot ? "오늘의 못 뽑기" : "뽑기 완료", "", !s.slot)}</div>`
  }
  </section></div>`;
@@ -304,6 +311,7 @@ function render() {
   timer();
 }
 function show(title, html) {
+  modal.onchange = null;
   modal.innerHTML = `<div class="row"><h2>${title}</h2><button data-a="close" class="round" aria-label="닫기">✕</button></div>${html}`;
   modal.showModal();
 }
@@ -343,7 +351,7 @@ function updatePlay() {
 let recentBatches = [];
 // Refresh old tabs at the KST day boundary before a new action.
 setInterval(async () => {
-  if (!s || busy || pending || document.hidden || modal.open) return;
+  if (!s || busy || saving || pending || document.hidden || modal.open) return;
   const day = Math.floor((Date.now() + 9 * 3600000) / 86400000);
   if (day === s.day) return;
   busy = true;
@@ -368,9 +376,19 @@ function displayPending() {
       ? n.total - n.left + unconfirmed + " / " + n.total
       : hits(d) + unconfirmed + " 회";
 }
-async function flush() {
-  if (!pending || busy) return;
-  busy = true;
+// Only one batch can update the active doll at a time. A navigation
+// request locks new input, then waits for both the current and queued hits.
+let saving = null;
+function flush() {
+  if (saving) return saving;
+  if (!pending || !s) return;
+  saving = sendBatch().finally(() => {
+    saving = null;
+    if (!busy && document.hidden && pending) flush();
+  });
+  return saving;
+}
+async function sendBatch() {
   inFlight = pending;
   const count = pending;
   pending = 0;
@@ -395,7 +413,6 @@ async function flush() {
     toast(e.message);
     if (s && $(".hit")) updatePlay();
   } finally {
-    busy = false;
     inFlight = 0;
   }
 }
@@ -414,7 +431,7 @@ document.addEventListener("click", async (e) => {
   const [a, arg] = target.dataset.a.split(":"),
     i = +arg;
   if (a === "strike") {
-    if (busy && !inFlight) return;
+    if (busy) return;
     const blue = page === "blue",
       d = current(),
       n = d.n[nail];
@@ -447,10 +464,11 @@ document.addEventListener("click", async (e) => {
     return;
   }
   if (busy || (a === "copy" && performance.now() - completedAt < 900)) return;
-  if (pending) await flush();
-  if (!s) return;
   busy = true;
   try {
+    if (saving) await saving;
+    if (pending) await flush();
+    if (!s) return;
     switch (a) {
       case "close":
         modal.close();

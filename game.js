@@ -154,6 +154,10 @@ export function game(file = ":memory:") {
         now,
         hit ? b.count : 0,
       );
+      // A tab can stay on the play screen past midnight without a new join.
+      // Failed actions roll back with the rest of this transaction.
+      if (["draw", "slot", "tags", "place", "hit"].includes(op)) p.side ??= 0;
+      if (op === "copy" || op === "pull") p.side ??= 1;
       switch (op) {
         case "join":
           check(side === 0 || side === 1);

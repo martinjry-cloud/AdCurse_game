@@ -151,3 +151,52 @@ test("reject invalid increments and replays", () => {
   assert.equal(hit(12).red, 12);
   assert.throws(() => hit(9));
 });
+
+test("continuing play after KST midnight locks the first active side once", () => {
+  const { send, d, strike, advance } = setup();
+  send("place", { doll: d.id, index: 0 });
+  strike();
+  const { copy } = send("copy");
+  advance(day);
+  assert.equal(send("state").side, null);
+  assert.equal(send("pull", { doll: copy.id, index: 0, count: 1 }).side, 1);
+  assert.equal(send("join", { side: 0 }).side, 1);
+  send("post", { side: 0, body: "오늘도 힘내요" });
+  advance(day);
+  assert.equal(strike().side, 0);
+  assert.equal(send("join", { side: 1 }).side, 0);
+  send("post", { side: 1, body: "내일도 힘내요" });
+});
+
+test("KST Monday maintenance settles the last hit exactly once before a new login", () => {
+  const run = game();
+  const midnight = Date.parse("2026-12-28T00:00:00+09:00");
+  const w = period(midnight - 1).week;
+  assert.equal(period(midnight - 1).end, midnight);
+  const send = (op, data = {}) =>
+    run("player", { op, w, id: "request-" + op, ...data }, midnight - 1);
+  const doll = send("join", { side: 0 }).dolls[0].id;
+  send("place", { doll, index: 0 });
+  send("hit", { doll, index: 0, count: 2 });
+  send("post", { side: 1, body: "한 주 수고했어요" });
+  run(null, null, midnight);
+  run(null, null, midnight + 1);
+  assert.throws(
+    () =>
+      run(
+        "player",
+        { op: "hit", id: "laterequest", w, doll, index: 0, count: 1 },
+        midnight + 2,
+      ),
+    /새 시즌/,
+  );
+  const state = run("player", { op: "state" }, midnight + 3);
+  assert.equal(state.w, w + 1);
+  assert.equal(state.prev.red, 2);
+  assert.equal(state.prev.result[0].mine.length, 1);
+  assert.equal(state.red, 0);
+  assert.equal(state.dolls.length, 0);
+  assert.equal(state.comments.length, 0);
+  assert.equal(state.bag[0], 1);
+  assert.equal(state.side, null);
+});
