@@ -87,7 +87,13 @@ def play(browser, url, env, mobile):
     press("save")
     expect(page.locator(".note")).to_have_text("local-test-note")
     press("settings")
-    page.locator('dialog input[type="range"]').press("ArrowLeft")
+    levels = page.locator(".levels input")
+    expect(levels).to_have_count(2)
+    levels.first.press("ArrowLeft")
+    expect(levels.last).to_have_value("0.25")
+    levels.last.press("ArrowLeft")
+    expect(levels.first).to_have_value("0.3")
+    expect(levels.last).to_have_value("0.2")
     press("close")
     press("home")
     press("join:1")
@@ -180,6 +186,34 @@ def play(browser, url, env, mobile):
     press("home")
     press("join:0")
     expect(page.locator("#counter")).to_have_text("4 회")
+    # Sample two seconds of gameplay on the current browser. Report cadence
+    # without assuming a particular refresh rate or CPU speed in CI.
+    page.emulate_media(reduced_motion="no-preference")
+    press("sound")
+    page.wait_for_timeout(1050)
+    sample = page.evaluate("""() => new Promise(resolve => {
+      const hit=document.querySelector('.hit');
+      const start=performance.now();
+      let frames=0, peak=0, count=0;
+      const timer = setInterval(() => {
+        hit.click();
+        if (++count===24) clearInterval(timer);
+      }, 85);
+      function frame(now) {
+        frames++;
+        peak=Math.max(peak,document.querySelectorAll('.chip').length);
+        if (count<24) return requestAnimationFrame(frame);
+        resolve({fps:Math.round((frames-1)*1000/(now-start)),peak});
+      }
+      requestAnimationFrame(frame);
+    })""")
+    print("Frame sample", sample)
+    assert 0 < sample["peak"] <= (26 if mobile else 44)
+    expect(page.locator("#counter")).to_have_text("28 회")
+    expect(page.locator(".chip, .tool, .impact")).to_have_count(0)
+    press("home")
+    press("join:0")
+    expect(page.locator("#counter")).to_have_text("28 회")
     assert not errors, errors
     page.close()
     print("PASS", "touch" if mobile else "desktop")

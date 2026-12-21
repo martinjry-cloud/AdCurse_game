@@ -1,12 +1,12 @@
-import { unlock } from "./rhythm.js";
+import { playSound, contactMs } from "./sound.js";
 const milestones = [
   [10, "붉은 실이 떨린다…"],
-  [30, "어디선가 인기척이 난다."],
-  [50, "차가운 바람이 스친다."],
-  [100, "등불이 일렁인다…"],
-  [300, "그림자가 움직였다."],
-  [500, "어디선가 웃고 있다…"],
-  [777, "무언가 깨어나고 있다."],
+  [30, "촛불이 한쪽으로 기운다…"],
+  [50, "그림자가 따라오지 않는다."],
+  [100, "검은 기운이 피어오른다…"],
+  [300, "제단에 어둠이 내려앉는다."],
+  [500, "“오늘도 야근이야?”"],
+  [777, "“777번이나? 소원이라도 빌어 봐.”"],
   [1000, "검은 기운이 흘러내린다."],
   [1250, "실타래가 저절로 풀린다…"],
   [1500, "그림자가 먼저 고개를 돌린다."],
@@ -22,115 +22,12 @@ export function nextReaction(total) {
 // Transient feedback only. The API remains authoritative for progress and rewards.
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const streaks = new WeakMap();
-let noise, limiter;
-const contactMs = 32;
-const materialResponse = [
-  { kick: 6, ring: 1.05, bass: 125 },
-  { kick: 4, ring: 1.2, bass: 96 },
-  { kick: 2.6, ring: 1.45, bass: 76 },
-];
 
-function playSound(
-  volume,
-  material,
-  depth,
-  blue,
-  finish = false,
-  combo = 0,
-  accent = false,
-) {
-  if (!volume || !window.AudioContext) return;
-  try {
-    const context = unlock();
-    if (!context) return;
-    if (!limiter) {
-      limiter = context.createDynamicsCompressor();
-      limiter.threshold.value = -12;
-      limiter.ratio.value = 8;
-      limiter.attack.value = 0.002;
-      limiter.release.value = 0.1;
-      limiter.connect(context.destination);
-    }
-    const t =
-      context.currentTime +
-      (finish || combo || reduced.matches ? 0 : contactMs / 1000);
-    const envelope = (source, at, duration, amplitude) => {
-      const gain = context.createGain();
-      gain.gain.setValueAtTime(0, at);
-      gain.gain.linearRampToValueAtTime(volume * amplitude, at + 0.003);
-      gain.gain.exponentialRampToValueAtTime(0.0001, at + duration);
-      source.connect(gain).connect(limiter);
-    };
-    const tone = (pitch, duration, level, delay = 0, bend = 1) => {
-      const osc = context.createOscillator(),
-        at = t + delay;
-      osc.frequency.setValueAtTime(pitch, at);
-      osc.frequency.exponentialRampToValueAtTime(
-        pitch * bend,
-        at + duration * 0.38,
-      );
-      envelope(osc, at, duration, level);
-      osc.start(at);
-      osc.stop(at + duration);
-    };
-    if (combo) {
-      const pitch = [523, 587, 659, 784, 880][(combo - 1) % 5];
-      tone(pitch, 0.25, 0.14);
-      if (combo % 5 === 0) tone(pitch * 1.5, 0.45, 0.12, 0.075);
-      return;
-    }
-    if (finish) {
-      [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.9, 0.23, i * 0.11));
-      return;
-    }
-    if (blue) {
-      tone(350 + depth * 190, 0.13, 0.17, 0, 1.5);
-      tone(580 + depth * 300, 0.28, 0.27);
-      tone(1160 + depth * 600, 0.19, 0.09);
-      return;
-    }
-    if (!noise) {
-      noise = context.createBuffer(
-        1,
-        Math.ceil(context.sampleRate * 0.16),
-        context.sampleRate,
-      );
-      const samples = noise.getChannelData(0);
-      for (let i = 0; i < samples.length; i++)
-        samples[i] = Math.random() * 2 - 1;
-    }
-    const tap = context.createBufferSource(),
-      filter = context.createBiquadFilter();
-    tap.buffer = noise;
-    filter.type = "bandpass";
-    filter.frequency.value = [1400, 880, 3800][material];
-    tap.connect(filter);
-    envelope(filter, t, [0.16, 0.08, 0.05][material], 0.75);
-    tap.start(t);
-    tone(
-      materialResponse[material].bass,
-      accent ? 0.19 : 0.115,
-      accent ? 0.52 : 0.27,
-      0,
-      0.48,
-    );
-    const f =
-      [126, 235, 705][material] *
-      (1 + depth * 0.22) *
-      (0.985 + Math.random() * 0.03);
-    tone(
-      f,
-      material === 2 ? 0.36 : 0.145,
-      0.44,
-      0,
-      [0.39, 0.68, 0.99][material],
-    );
-    if (material === 1) tone(f * 2.45, 0.09, 0.21);
-    if (material === 2) tone(f * 2.67, 0.19, 0.17);
-  } catch {
-    /* Audio may be unavailable in a restricted browser. */
-  }
-}
+const materialResponse = [
+  { kick: 6, ring: 1.05 },
+  { kick: 4, ring: 1.2 },
+  { kick: 2.6, ring: 1.45 },
+];
 
 // Contact is at the origin. The handle pivots around the player's grip.
 const hammer = `<svg viewBox="-32 -86 173 140">
@@ -175,6 +72,8 @@ function effect(host, cls, x, y, keyframes, duration, delay = 0) {
 }
 
 function burst(host, x, y, material, blue, amount, delay) {
+  const budget = host.clientWidth <= 420 ? 26 : 44;
+  amount = Math.min(amount, budget - host.querySelectorAll(".chip").length);
   const size = host.clientWidth;
   for (let i = 0; i < amount; i++) {
     const angle = Math.random() * Math.PI * 2;
@@ -210,15 +109,149 @@ function burst(host, x, y, material, blue, amount, delay) {
   }
 }
 
-export function strike(hit, index, d, volume, blue, progress) {
+// One reaction per layer even if several strikes arrive in the same frame.
+function react(node, id, frames, duration, delay = 0) {
+  node
+    .getAnimations()
+    .find((a) => a.id === id)
+    ?.cancel();
+  return node.animate(frames, { id, duration, delay, easing: "ease-out" });
+}
+
+function sway(hit, degrees) {
+  hit.querySelectorAll(".cord").forEach((tail, i) => {
+    const angle = (i ? -1 : 1) * degrees;
+    react(
+      tail,
+      "tug",
+      [0, angle, -angle * 0.5, angle * 0.22, 0].map((a) => ({
+        transform: "rotate(" + a + "deg)",
+      })),
+      690,
+      contactMs,
+    );
+  });
+}
+function ripple(layer, x, strength) {
+  effect(
+    layer,
+    "water-ring",
+    x,
+    layer.clientHeight * 0.61,
+    [
+      { opacity: 0.05, transform: "scale(.15)" },
+      { opacity: 0.94, offset: 0.13 },
+      { opacity: 0, transform: "scale(" + strength + ")" },
+    ],
+    760,
+    contactMs,
+  );
+}
+function flicker(hit, strong) {
+  const lights = hit.parentElement.querySelector(".lights");
+  react(
+    lights,
+    "flare",
+    [{ opacity: 0.5 }, { opacity: 1, offset: 0.25 }, { opacity: 0.68 }],
+    strong ? 650 : 230,
+    contactMs,
+  );
+  if (strong)
+    react(
+      hit.parentElement.querySelector(".votive"),
+      "wind",
+      [
+        { rotate: "0deg" },
+        { rotate: "-13deg" },
+        { rotate: "6deg" },
+        { rotate: "-3deg" },
+        { rotate: "0deg" },
+      ],
+      1500,
+    );
+}
+
+function wake(hit, threshold) {
+  const figure = hit.querySelector(".figure");
+  const scene = hit.parentElement.querySelector(".scene");
+  if (threshold === 10 || threshold === 1250) sway(hit, 10);
+  if (threshold === 30) flicker(hit, true);
+  if (threshold === 50 || threshold === 1500) {
+    react(
+      figure,
+      "shadow",
+      [
+        { filter: "drop-shadow(1px 4px 4px #150a0a94)" },
+        { filter: "drop-shadow(26px 10px 3px #100617ed)" },
+        { filter: "drop-shadow(-16px 4px 2px #100617cd)" },
+        { filter: "drop-shadow(1px 4px 4px #150a0a94)" },
+      ],
+      1350,
+    );
+  }
+  if (threshold === 500 || threshold === 1500) {
+    // Pivot just the rendered head about its neck. Keep the bow stationary.
+    const body = figure.querySelector("image");
+    const head = body.cloneNode(false);
+    head.removeAttribute("id");
+    head.setAttribute("clip-path", "url(#playred-head)");
+    head.style.transformBox = "fill-box";
+    head.style.transformOrigin = "50% 34%";
+    body.style.clipPath = "url(#playred-torso)";
+    body.after(head);
+    const tilt = threshold === 500 ? 7 : -8;
+    const motion = react(
+      head,
+      "tilt",
+      [0, tilt, tilt, -1, 0].map((a) => ({
+        transform: "rotate(" + a + "deg)",
+      })),
+      1550,
+    );
+    motion.onfinish = () => {
+      body.style.clipPath = "";
+      head.remove();
+    };
+  }
+  if (threshold === 777 || threshold === 2000) {
+    const layer = hit.parentElement.querySelector(".effects");
+    burst(
+      layer,
+      layer.clientWidth / 2,
+      layer.clientHeight * 0.31,
+      2,
+      false,
+      24,
+      0,
+    );
+    react(
+      scene.querySelector(".haze"),
+      "eclipse",
+      [{ opacity: 1 }, { opacity: 0.08 }, { opacity: 1 }],
+      1500,
+    );
+    react(
+      figure,
+      "aura",
+      [
+        { filter: "none" },
+        { filter: "drop-shadow(0 0 22px #ffcf7b)" },
+        { filter: "none" },
+      ],
+      1200,
+    );
+  }
+}
+
+export function strike(hit, index, d, volume, blue, progress, first) {
   const layer = hit.parentElement.querySelector(".effects");
   const now = performance.now(),
     previous = streaks.get(layer);
   const count = previous && now - previous.time < 900 ? previous.count + 1 : 1;
   streaks.set(layer, { count, time: now });
-  const accent = count % 10 === 0;
+  const accent = first || count % 10 === 0;
   const response = materialResponse[d.m];
-  playSound(volume, d.m, progress, blue, false, 0, accent);
+  playSound(volume, d.m, progress, blue, false, 0, accent, first);
   if (count >= 3) {
     layer.querySelector(".streak")?.remove();
     const badge = effect(
@@ -239,6 +272,10 @@ export function strike(hit, index, d, volume, blue, progress) {
     x = pt.x - box.left,
     y = pt.y - box.top;
   const dir = index % 2 ? -1 : 1;
+  if (blue && (accent || count % 3 === 1))
+    ripple(layer, x, accent ? 1.85 : 1.12);
+  if (!blue && (accent || count % 3 === 1)) flicker(hit, false);
+  if (accent || count % 4 === 1) sway(hit, accent ? 5 : 2.5);
   layer.querySelector(".tool")?.remove();
   const tool = effect(
     layer,
@@ -249,8 +286,12 @@ export function strike(hit, index, d, volume, blue, progress) {
       ? [
           { opacity: 0, transform: "translate(12%,-12%)" },
           { opacity: 1, transform: "none", offset: contactMs / 330 },
-          { opacity: 1, transform: "translate(15%,-16%)", offset: 0.72 },
-          { opacity: 0, transform: "translate(20%,-20%)" },
+          {
+            opacity: 1,
+            transform: "translate(" + 15 * dir + "%,-16%)",
+            offset: 0.72,
+          },
+          { opacity: 0, transform: "translate(" + 20 * dir + "%,-20%)" },
         ]
       : [
           { transform: "rotate(54deg)", opacity: 0.65 },
@@ -264,7 +305,10 @@ export function strike(hit, index, d, volume, blue, progress) {
   tool.innerHTML = blue ? tongs : hammer;
   const figure = hit.querySelector(".figure");
   const force = (accent ? 1.32 : 1) * (blue ? 4 + progress * 2 : response.kick);
-  const twist = dir * force * 0.43;
+  // Torque reverses on extraction. An off-center blow spins more than a chest strike.
+  const arm = x / box.width - 0.5;
+  const twist = (blue ? -1 : 1) * force * (arm * 3.2 + dir * 0.13);
+  const lift = (blue ? -force : force) * (index >= 3 ? 0.7 : 1);
   figure
     .getAnimations()
     .filter((a) => a.id === "kick")
@@ -273,11 +317,7 @@ export function strike(hit, index, d, volume, blue, progress) {
     [
       { translate: "0 0", rotate: "0deg" },
       {
-        translate:
-          dir * (blue ? 1 : -1) * force * 0.55 +
-          "px " +
-          (blue ? -force : force) +
-          "px",
+        translate: dir * (blue ? 1 : -1) * force * 0.55 + "px " + lift + "px",
         rotate: twist + "deg",
         offset: 0.15,
       },
@@ -325,6 +365,9 @@ export function confirmed(hit, d, blue, batch, done, volume, judgment) {
     playSound(volume, 0, 0, true, true);
     layer.querySelector(".streak")?.remove();
     if (!reduced.matches) {
+      ripple(layer, layer.clientWidth / 2, 2.7);
+      const lotus = hit.querySelector(".purified");
+      if (lotus) react(lotus, "bloom", [{ opacity: 0 }, { opacity: 1 }], 820);
       burst(
         layer,
         layer.clientWidth / 2,
@@ -352,10 +395,11 @@ export function confirmed(hit, d, blue, batch, done, volume, judgment) {
   const phrases = happy
     ? ["오늘도 고생 많았어.", "잠깐 쉬었다 해도 돼.", "우리 제법 친해졌네."]
     : ["망치가 먼저 지치겠어.", "오늘도 야근이었어?", "우리 꽤 친해졌네."];
+  const change = milestones.find(([n]) => before < n && total >= n);
   const line =
     before >= 2000 && Math.floor(before / 100) < Math.floor(total / 100)
       ? phrases[Math.floor(total / 100) % phrases.length]
-      : milestones.find(([n]) => before < n && total >= n)?.[1];
+      : change?.[1];
   if (!line) return;
   layer.querySelector(".quote")?.remove();
   const text = effect(
@@ -372,26 +416,5 @@ export function confirmed(hit, d, blue, batch, done, volume, judgment) {
     2000,
   );
   text.textContent = line;
-  if (!reduced.matches) {
-    const shadow =
-      total >= 300
-        ? "drop-shadow(22px 6px 3px #130414bd)"
-        : "drop-shadow(0 0 12px #ff8c3b)";
-    hit
-      .querySelector(".figure")
-      .animate(
-        [{ filter: "none" }, { filter: shadow }, { filter: "none" }],
-        950,
-      );
-    hit.parentElement
-      .querySelector(".scene")
-      .animate(
-        [
-          { filter: "brightness(1)" },
-          { filter: "brightness(.62) saturate(1.4)" },
-          { filter: "brightness(1)" },
-        ],
-        750,
-      );
-  }
+  if (!reduced.matches && change) wake(hit, change[0]);
 }

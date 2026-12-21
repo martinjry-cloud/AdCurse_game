@@ -43,7 +43,7 @@ setInterval(() => {
 }, 60000).unref();
 setInterval(() => attempts.clear(), 60000).unref();
 const renders = ["red", "blue"].flatMap((side) =>
-  rules.materials.map((_, i) => side + i + ".png"),
+  rules.materials.map((_, i) => side + i + ".webp"),
 );
 const files = Object.fromEntries(
   [
@@ -55,6 +55,12 @@ const files = Object.fromEntries(
     ...Array.from({ length: 10 }, (_, i) => "music/" + i + ".mp3"),
     "art.js",
     "feedback.js",
+    "sound.js",
+    "altar.webp",
+    "pond.webp",
+    ...["red", "blue"].flatMap((side) =>
+      ["left", "right"].map((dir) => "cord-" + side + "-" + dir + ".webp"),
+    ),
     ...renders,
   ].map((x) => ["/" + x, readFileSync("public/" + x)]),
 );
@@ -81,11 +87,11 @@ createServer(async (req, res) => {
     return;
   }
   if (Object.hasOwn(files, path)) {
-    if (path.endsWith(".png") || path.endsWith(".mp3")) {
+    if (path.endsWith(".webp") || path.endsWith(".mp3")) {
       res.setHeader("Cache-Control", "private, max-age=3600");
       res.setHeader(
         "Content-Type",
-        path.endsWith(".png") ? "image/png" : "audio/mpeg",
+        path.endsWith(".webp") ? "image/webp" : "audio/mpeg",
       );
       return res.end(files[path]);
     }

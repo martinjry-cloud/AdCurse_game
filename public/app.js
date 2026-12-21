@@ -1,4 +1,5 @@
 import { strip, clock, sample, unlock, music } from "./rhythm.js";
+import { setEffectsVolume } from "./sound.js";
 import { strike, confirmed, nextReaction } from "./feedback.js";
 import { landscape, doll, nailLength, shaftPath } from "./art.js";
 const $ = (s) => document.querySelector(s),
@@ -41,7 +42,18 @@ let s,
   pending = 0,
   busy = false,
   toastTimer,
-  volume = Number(localStorage.volume ?? 0.35);
+  effects = Number(localStorage.volume ?? 0.35),
+  backing = Number(localStorage.backing ?? (effects ? 0.25 : 0)),
+  muted = localStorage.muted === "true";
+const effectsLevel = () => (muted ? 0 : effects);
+function applyAudio() {
+  localStorage.volume = effects;
+  localStorage.backing = backing;
+  localStorage.muted = muted;
+  setEffectsVolume(effectsLevel());
+  soundtrack();
+  bar();
+}
 const current = () => (page === "blue" ? s.copy : s.dolls[selected]);
 const prefix = () => "note-" + s.local + "-";
 const notes = (d) =>
@@ -145,7 +157,7 @@ function gate() {
     icon("logo") +
     "인연록</div><small>비공개 테스트</small>";
   main.innerHTML = `<section class="gate">
-    <div class="gate-scene">${landscape(0, "gateSky")}${doll({ m: 0, n: [] }, 0, "intro", 0.045)}</div>
+    <div class="gate-scene">${landscape(0)}${doll({ m: 0, n: [] }, 0, "intro", 0.045)}</div>
     <form id="entry">
       <h1>의식의 뜰</h1>
       <p>인형에 못을 박거나, 누군가의 인형에서 못을 뽑아 정화해 보세요.</p>
@@ -177,12 +189,12 @@ function gate() {
 
 function bar() {
   $("#bar").innerHTML =
-    `<button class="brand" data-a="home">${icon("logo")}인연록</button><nav>${["home", "results", "board", "rank", "items"].map((x, i) => `<button data-a="${x}" class="${page === x || (!i && ["red", "blue"].includes(page)) ? "on" : ""}">${["의식의 뜰", "주간 결산", "게시판", "순위", "도구함"][i]}</button>`).join("")}</nav><div class="tools"><button data-a="sound" aria-label="소리 전환">${icon(volume ? "sound" : "mute")}</button><button data-a="settings" aria-label="설정">${icon("settings")}</button></div>`;
+    `<button class="brand" data-a="home">${icon("logo")}인연록</button><nav>${["home", "results", "board", "rank", "items"].map((x, i) => `<button data-a="${x}" class="${page === x || (!i && ["red", "blue"].includes(page)) ? "on" : ""}">${["의식의 뜰", "주간 결산", "게시판", "순위", "도구함"][i]}</button>`).join("")}</nav><div class="tools"><button data-a="sound" aria-label="소리 전환">${icon(!muted && (effects || backing) ? "sound" : "mute")}</button><button data-a="settings" aria-label="설정">${icon("settings")}</button></div>`;
 }
 function timer() {
   const t = $("#time");
   if (!t) return;
-  const min = Math.max(0, Math.floor((s.end - Date.now()) / 60000));
+  const min = Math.max(0, Math.floor((s.end - clock()) / 60000));
   t.textContent =
     Math.floor(min / 1440) +
     "일 " +
@@ -206,7 +218,7 @@ function home() {
     titles
       .map(
         (title, i) =>
-          `<button class="card ${i ? "cool" : ""}" data-a="join:${i}">${landscape(i, "sky" + i)}${doll(
+          `<button class="card ${i ? "cool" : ""}" data-a="join:${i}">${landscape(i)}${doll(
             {
               m: i ? 2 : 0,
               n: i
@@ -229,13 +241,24 @@ function figure(d, blue) {
   const rate = r.depthRate / r.difficulty[d.m];
   return doll(d, blue, "play", rate, r.power);
 }
-function playing() {
+function playing(compact = false) {
   const blue = page === "blue",
     d = current(),
     n = d?.n[nail],
     done = blue && d && !d.n.some((x) => x.left);
   const total = d ? hits(d) : 0;
   const nextMark = nextReaction(total);
+  const phase = blue
+    ? done
+      ? "clear"
+      : "pond"
+    : total >= 1000
+      ? "curse"
+      : total >= 300
+        ? "dusk"
+        : total >= 100
+          ? "smoke"
+          : "altar";
   const pct = n
     ? Math.round(
         100 *
@@ -280,11 +303,11 @@ function playing() {
   const note = !blue ? notes(d).filter(Boolean).join(" · ") : "";
   return (
     strip +
-    `<div class="play"><div class="card ${blue ? "cool" : ""}">${landscape(+blue, "play")}
- <button class="hit" data-a="${action}">${figure(d || { m: 2, n: [] }, blue)}<span class="stage">${blue ? "익명 복제본 · " + s.clean + "개 정화" : r.materials[d.m] + " · " + Math.floor(total / 1000) + "단계"}</span>
+    `<div class="play"><div data-phase="${phase}" class="card ${blue ? "cool" : ""}">${compact ? "" : landscape(blue)}
+ <button class="hit" data-a="${action}">${figure(d || { m: 2, n: [] }, blue)}<span class="stage">${blue ? "익명 복제본 · " + s.clean + "개 정화" : r.materials[d.m] + " · " + (d.number || selected + 1) + "번 인형"}</span>
  ${note ? '<span class="note">' + esc(note) + "</span>" : ""}
  <div class="copy"><strong id="counter">${blue ? (done ? "정화 완료" : n ? n.total - n.left + " / " + n.total : "정화의 사도") : total + " 회"}</strong>
- <p>${blue ? (noTarget ? "못이 박히면 여기서 바로 정화할 수 있어요." : done ? "모든 못을 뽑았어요. 다음 인형도 도와줄까요?" : d ? "정화 집게 · 원본은 그대로 유지됩니다" : "복제본을 받고 인형을 눌러 보세요") : "다음 변화까지 " + (nextMark - total) + "회"}</p>
+ <p>${blue ? (noTarget ? "못이 박히면 여기서 바로 정화할 수 있어요." : done ? "모든 못을 뽑았어요. 다음 인형도 도와줄까요?" : d ? "정화 집게 · 원본은 그대로 유지됩니다" : "복제본을 받고 인형을 눌러 보세요") : !n ? (available >= 0 ? "인형을 눌러 못을 놓으세요" : "아래에서 사용할 못을 확인하세요") : !total ? "한 번 더 누르면 망치가 내려칩니다" : "다음 변화까지 " + (nextMark - total) + "회"}</p>
  <span class="cta">${icon(blue && !noTarget ? "lotus" : "hammer")}${title}</span></div></button><div aria-hidden="true" class="effects"></div></div>
  <section class="panel ${blue ? "cool" : ""}"><div class="row"><h3>${titles[+blue]}</h3>${btn("home", "뜰로 돌아가기")}</div>
  ${blue ? "<p>다른 인형이 없으면 내 인형을 복제합니다. 못이 하나도 없을 땐 저주인형을 먼저 한 번 두드려 보세요.</p>" : `<div class="wrap">${s.dolls.map((x, i) => btn("select:" + i, i + 1 + " " + r.materials[x.m], i === selected ? "active" : "")).join("")}${btn("draw", "＋ 뽑기 (" + s.free + ")", "", !s.free || s.dolls.length >= s.cap)}</div><small>보관함 ${s.dolls.length} / ${s.cap} · 첫 입장 시 1개 자동 지급</small>`}
@@ -340,7 +363,10 @@ let times = [],
   filter = "total",
   polling = false;
 function soundtrack() {
-  music(!!s && !!$(".hit") && (!modal.open || !$("#rewardTimer")), volume);
+  music(
+    !!s && !!$(".hit") && (!modal.open || !$("#rewardTimer")),
+    muted ? 0 : backing,
+  );
 }
 function status(m) {
   if (!m) return "";
@@ -607,21 +633,24 @@ const choices = () =>
   [...modal.querySelectorAll("select")].map((x) => +x.value);
 function updatePlay() {
   const template = document.createElement("template");
-  template.innerHTML = playing();
+  template.innerHTML = playing(true);
   const next = template.content.querySelector(".hit");
   const hit = $(".hit");
   hit.dataset.a = next.dataset.a;
   const figure = hit.querySelector(".figure");
-  // Keep the decoded doll image mounted throughout a burst.
+  hit.parentElement.dataset.phase = next.parentElement.dataset.phase;
+  // Keep the scene, cords and doll mounted so animations survive batch replies.
   const nextFigure = next.querySelector(".figure");
-  const image = figure.querySelector("image");
-  const nextImage = nextFigure.querySelector("image");
-  if (image.getAttribute("href") !== nextImage.getAttribute("href"))
-    image.setAttribute("href", nextImage.getAttribute("href"));
-  nextImage.remove();
-  for (const child of [...figure.childNodes])
-    if (child !== image) child.remove();
-  figure.append(...nextFigure.childNodes);
+  if (
+    figure.querySelector("image").getAttribute("href") !==
+    nextFigure.querySelector("image").getAttribute("href")
+  ) {
+    figure.replaceChildren(...nextFigure.childNodes);
+  } else {
+    figure
+      .querySelector(".details")
+      .replaceWith(nextFigure.querySelector(".details"));
+  }
   next.querySelector(".figure").remove();
   for (const child of [...hit.children]) if (child !== figure) child.remove();
   hit.append(...next.childNodes);
@@ -719,7 +748,7 @@ async function sendBatch() {
       page === "blue",
       count,
       done,
-      volume,
+      effectsLevel(),
       s.judgment,
     );
     if (pending) displayPending();
@@ -819,13 +848,16 @@ document.addEventListener("click", async (e) => {
           (-r.depthRate * r.power[n.t] * (n.h + pending + inFlight)) /
             r.difficulty[d.m],
         );
-    strike(target, nail, d, volume, blue, progress);
+    const first =
+      pending + inFlight === 1 &&
+      d.n.every((x) => (blue ? x.total === x.left : !x.h));
+    strike(target, nail, d, effectsLevel(), blue, progress, first);
     if (
       e.pointerType === "touch" &&
-      volume &&
+      effectsLevel() &&
       !matchMedia("(prefers-reduced-motion: reduce)").matches
     )
-      navigator.vibrate?.(blue ? 5 : 9);
+      navigator.vibrate?.(first ? 16 : blue ? 5 : 9);
     return;
   }
   if (busy || (a === "copy" && performance.now() - completedAt < 900)) return;
@@ -954,25 +986,37 @@ document.addEventListener("click", async (e) => {
         await api(a, { target: arg });
         break;
       case "sound":
-        volume = volume ? 0 : 0.35;
-        localStorage.volume = volume;
-        break;
+        if (!effects && !backing) {
+          effects = 0.35;
+          backing = 0.25;
+          muted = false;
+        } else muted = !muted;
+        applyAudio();
+        return;
       case "settings":
         show(
           "설정",
-          `<p>음악과 효과음 <input type="range" min="0" max="1" step=".05" value="${volume}" aria-label="음량"></p><p>인형 확률 · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>못 확률 · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신</p><p>입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다.</p>` +
+          `<div class="levels">
+          <label>효과음 <input type="range" name="effects" min="0" max="1" step=".05" value="${effects}"><output>${Math.round(effects * 100)}%</output></label>
+          <label>배경음악 <input type="range" name="music" min="0" max="1" step=".05" value="${backing}"><output>${Math.round(backing * 100)}%</output></label>
+          </div><p>인형 확률 · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>못 확률 · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신</p><p>입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다.</p>` +
             btn("clear", "이 기기의 내 메모 삭제") +
             '<hr><div class="wrap">' +
             btn("logout", "로그아웃") +
             btn("eraseAsk", "참여 종료 · 기록 삭제", "red") +
             "</div>",
         );
-        modal.querySelector("input").oninput = (e) => {
-          volume = +e.target.value;
-          localStorage.volume = volume;
-          bar();
-          soundtrack();
-        };
+        for (const slider of modal.querySelectorAll(".levels input"))
+          slider.oninput = () => {
+            unlock();
+            const value = +slider.value;
+            if (slider.name === "effects") effects = value;
+            else backing = value;
+            slider.nextElementSibling.textContent =
+              Math.round(value * 100) + "%";
+            muted = false;
+            applyAudio();
+          };
         return;
       case "clear":
         Object.keys(localStorage)

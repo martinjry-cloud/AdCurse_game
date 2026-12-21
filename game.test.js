@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { game, period, depth, weight } from "./game.js";
@@ -228,4 +229,30 @@ test("the last removed nail reveals the purified face, empty and unfinished copi
   assert.match(art(0, 0), /purified/);
   assert.match(art(0, 0), /q13 18/);
   assert.doesNotMatch(art(0, 0), /data-head/);
+});
+
+test("scene assets exist for both sides and every material, with mint purification nails", () => {
+  for (const side of [false, true]) {
+    const prefix = side ? "blue" : "red";
+    for (const m of [0, 1, 2]) {
+      const art = doll({ m, n: [{ t: 2, h: 1 }] }, side, "play", 0.045);
+      assert.match(art, new RegExp("url\\(#play" + prefix + "-mint\\)"));
+      assert.match(art, new RegExp("/" + prefix + m + "\\.webp"));
+      const files = Array.from(
+        art.matchAll(/href="\/(.+?\.webp)"/g),
+        (x) => x[1],
+      );
+      assert.deepEqual(files, [
+        prefix + m + ".webp",
+        "cord-" + prefix + "-left.webp",
+        "cord-" + prefix + "-right.webp",
+      ]);
+      for (const file of [...files, side ? "pond.webp" : "altar.webp"]) {
+        const asset = readFileSync(
+          new URL("./public/" + file, import.meta.url),
+        );
+        assert.equal(asset.toString("ascii", 8, 12), "WEBP");
+      }
+    }
+  }
 });

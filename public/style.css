@@ -251,10 +251,10 @@ footer,
   z-index: -2;
 }
 .figure {
-  top: 7%;
-  left: 20%;
-  width: 60%;
-  height: 54%;
+  top: 2.5%;
+  left: 14%;
+  width: 72%;
+  height: 64.5%;
   filter: drop-shadow(2px 7px 5px #0d061d8c);
   animation: float 5s ease-in-out infinite;
 }
@@ -264,7 +264,7 @@ footer,
   }
 }
 .copy {
-  bottom: 6.5%;
+  bottom: 5%;
   width: 100%;
   padding: 0 9%;
   text-shadow: 0 2px 8px #0a0717;
@@ -282,7 +282,7 @@ h3 {
   line-height: 1.45;
 }
 .copy p {
-  margin: 6px 0 23px;
+  margin: 3px 0 14px;
   font-size: clamp(13px, 1.45vw, 16px);
   color: #fff3df;
 }
@@ -336,7 +336,7 @@ footer {
   align-items: start;
 }
 .play .figure {
-  top: 11%;
+  top: 3%;
 }
 .stage {
   top: 5%;
@@ -358,17 +358,17 @@ footer {
   filter: none;
 }
 .hit .copy {
-  bottom: 6%;
+  bottom: 5%;
 }
 .hit p {
-  margin: 6px 0 15px;
+  margin: 3px 0 10px;
 }
 .hit strong {
   font: bold 32px Georgia;
 }
 .note {
   position: absolute;
-  top: 41%;
+  top: 55%;
   left: 50%;
   translate: -50%;
   padding: 1px 4px;
@@ -557,9 +557,7 @@ article {
   .play .card {
     aspect-ratio: 0.8;
   }
-  .play .figure {
-    top: 9%;
-  }
+
   .play .copy {
     padding: 0 5%;
   }
@@ -645,14 +643,271 @@ article {
   .cta {
     height: 44px;
   }
-  .play .figure {
-    top: 10%;
-  }
+
   .stage {
     font-size: 11px;
   }
   footer {
     font-size: 11px;
+  }
+}
+/* Use the original painting's coordinates for the candlelight and water. */
+.scene {
+  overflow: hidden;
+  pointer-events: none;
+  background-size: 100% 100%;
+}
+.altar {
+  background-image: url("/altar.webp");
+  --glint: #ff942f;
+}
+.pond {
+  background-image: url("/pond.webp");
+  --glint: #aafcff;
+}
+.scene::after,
+.scene::before,
+.lights {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.scene::before {
+  background: radial-gradient(
+    ellipse 39% 36% at 50% 36%,
+    var(--glint),
+    transparent
+  );
+  opacity: 0.2;
+}
+.scene::after {
+  background: linear-gradient(transparent 54%, #160c1066 67%, #11080de6 92%);
+}
+.pond::after {
+  background: linear-gradient(transparent 55%, #04192b55 64%, #051426df 86%);
+}
+.haze {
+  position: absolute;
+  inset: 39% -15% 26%;
+  background:
+    radial-gradient(ellipse 52% 25% at 40% 70%, #ffa66640, transparent),
+    radial-gradient(ellipse 44% 30% at 64% 35%, #ffd6bc24, transparent);
+  animation: drift 12s ease-in-out infinite alternate;
+}
+.pond .haze {
+  background: radial-gradient(
+    ellipse 50% 24% at 55% 18%,
+    #cef9ff4d,
+    transparent
+  );
+}
+@keyframes drift {
+  from {
+    transform: translateX(-10%);
+  }
+  to {
+    transform: translateX(10%);
+  }
+}
+.votive {
+  position: absolute;
+  height: 31%;
+  right: 23%;
+  transform-origin: center top;
+  animation: pendulum 5s ease-in-out infinite alternate;
+}
+@keyframes pendulum {
+  from {
+    transform: rotate(-5deg);
+  }
+  to {
+    transform: rotate(3deg);
+  }
+}
+.lights i {
+  position: absolute;
+  width: 19%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(
+    #fffacc 1%,
+    #ffca4175 7%,
+    #ff6f1820 45%,
+    transparent 70%
+  );
+  animation: candlelight 1.72s ease infinite alternate;
+}
+@keyframes candlelight {
+  0%,
+  55% {
+    opacity: 0.55;
+    transform: scale(0.75);
+  }
+  38%,
+  65% {
+    opacity: 0.88;
+    transform: scale(1.05);
+  }
+  45%,
+  100% {
+    opacity: 0.6;
+    transform: translateY(-3%) scale(0.92);
+  }
+}
+.pond .lights i {
+  width: 3px;
+  background: #fffed5;
+  box-shadow:
+    0 0 4px 1px #fff789,
+    0 0 11px 3px #ffbf31ab;
+  animation: firefly 6s ease-in-out infinite alternate;
+}
+@keyframes firefly {
+  0%,
+  100% {
+    opacity: 0.08;
+  }
+  25% {
+    transform: translate(8px, -17px);
+    opacity: 0.85;
+  }
+  55% {
+    transform: translate(-4px, -25px);
+    opacity: 0.38;
+  }
+  80% {
+    transform: translate(-11px, -12px);
+    opacity: 1;
+  }
+}
+.reflection {
+  position: absolute;
+  inset: 46% 9% 32% 72%;
+  background: repeating-linear-gradient(
+    178deg,
+    transparent 0 5px,
+    #fffee951 6px,
+    transparent 8px 13px
+  );
+  mask-image: radial-gradient(ellipse, black, transparent 70%);
+  animation: shimmer 2.4s ease-in-out infinite alternate;
+}
+@keyframes shimmer {
+  to {
+    transform: translate(5%, 3%);
+    opacity: 0.25;
+  }
+}
+.pool {
+  position: absolute;
+  left: 28%;
+  width: 44%;
+  height: 5%;
+  top: 63%;
+  background: radial-gradient(ellipse, #000b, transparent 68%);
+}
+.water-ring {
+  width: 42%;
+  height: 5%;
+  border: 1px solid #b4fcffb0;
+  border-radius: 50%;
+  translate: -50% -50%;
+  box-shadow:
+    0 2px 7px #69ffff70,
+    inset 0 0 9px #8fffff5e;
+}
+.card[data-phase="clear"] .scene::before {
+  opacity: 0.52;
+}
+.card[data-phase="clear"] .pond {
+  filter: brightness(1.22);
+}
+.card[data-phase="smoke"] .haze,
+.card[data-phase="dusk"] .haze,
+.card[data-phase="curse"] .haze {
+  inset: 10% 9% 28%;
+  background: radial-gradient(
+    ellipse 45% 58% at 56% 44%,
+    #170a25c2,
+    #14041692 46%,
+    transparent
+  );
+}
+.card[data-phase="dusk"] .altar {
+  filter: brightness(0.8);
+}
+.card[data-phase="curse"] .altar {
+  filter: brightness(0.7) saturate(1.35);
+}
+.cord {
+  transform-box: fill-box;
+  transform-origin: 50% 37.7%;
+}
+.cord.left {
+  animation: thread 3.55s ease-in-out infinite alternate;
+}
+.cord.right {
+  animation: thread 3.2s -2s ease-in-out infinite alternate-reverse;
+}
+@keyframes thread {
+  from {
+    rotate: -1.4deg;
+  }
+  to {
+    rotate: 1.8deg;
+  }
+}
+.levels label {
+  display: grid;
+  grid-template-columns: 4.2em 1fr 3em;
+  align-items: center;
+  margin: 12px 0;
+  gap: 12px;
+}
+.levels output {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.levels input {
+  width: 100%;
+  min-width: 0;
+  accent-color: var(--red);
+}
+
+@media (max-width: 900px) {
+  .cards .card {
+    aspect-ratio: 0.82;
+  }
+}
+@media (max-width: 375px) {
+  .balance {
+    gap: 4px;
+  }
+  .balance b {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .balance strong {
+    font-size: 15px;
+  }
+  .cards .card,
+  .play .card {
+    aspect-ratio: 0.76;
+  }
+  .play .copy {
+    padding-inline: 4%;
+  }
+  .hit p,
+  .copy p {
+    font-size: 11px;
+  }
+  .rhythm .row {
+    gap: 4px;
+  }
+  .stage {
+    left: 4%;
+    padding: 3px 7px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
