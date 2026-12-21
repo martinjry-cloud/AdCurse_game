@@ -1,6 +1,6 @@
 // All values are prototype choices. Index order: straw, wood, steel.
 export const rules = {
-  materials: ["지푸라기", "나무판자", "쇠"],
+  materials: ["지푸라기", "목각", "흑철"],
   weights: [55, 30, 15],
   nails: ["일반 못", "강철 못", "정화의 못"],
   lottery: [45, 35, 20],

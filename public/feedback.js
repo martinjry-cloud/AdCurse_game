@@ -24,9 +24,9 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const streaks = new WeakMap();
 
 const materialResponse = [
-  { kick: 6, ring: 1.05 },
-  { kick: 4, ring: 1.2 },
-  { kick: 2.6, ring: 1.45 },
+  { kick: 6, ring: 1.05, hold: 60, rebound: 12, settle: 195 },
+  { kick: 7, ring: 1.16, hold: 42, rebound: 24, settle: 180 },
+  { kick: 4, ring: 1.36, hold: 23, rebound: 41, settle: 140 },
 ];
 
 // Contact is at the origin. The handle pivots around the player's grip.
@@ -71,29 +71,30 @@ function effect(host, cls, x, y, keyframes, duration, delay = 0) {
   return el;
 }
 
-function burst(host, x, y, material, blue, amount, delay) {
-  const budget = host.clientWidth <= 420 ? 26 : 44;
-  amount = Math.min(amount, budget - host.querySelectorAll(".chip").length);
+function burst(host, x, y, material, blue, amount, delay, dir = 1) {
   const size = host.clientWidth;
+  const budget = size <= 420 ? 26 : 44;
+  amount = Math.min(amount, budget - host.querySelectorAll(".chip").length);
+  const steel = !blue && material === 2;
+  const wood = !blue && material === 1;
   for (let i = 0; i < amount; i++) {
-    const angle = Math.random() * Math.PI * 2;
-    const distance = size * (0.06 + Math.random() * 0.17);
+    // Sparks skim off the two edges of the nail head. Splinters tumble and fall.
+    const angle = steel
+      ? dir * 0.73 + (i % 2) * Math.PI + (Math.random() - 0.5) * 1.16
+      : ((i + Math.random()) / amount) * Math.PI * 2;
+    const distance = size * (0.06 + Math.random() * (steel ? 0.23 : 0.15));
     const dx = distance * Math.cos(angle),
       dy = distance * Math.sin(angle);
-    const frames = [0, 0.33, 0.67, 1].map((t) => {
-      const drop = blue ? -size * 0.25 * t : size * 0.15 * t * t;
+    const spin = wood ? (Math.random() - 0.5) * 14 : 3;
+    const frames = [0, 0.24, 0.55, 1].map((t) => {
+      const travel = steel || wood ? 1 - (1 - t) ** 2 : t;
+      const drop = blue ? -0.25 * t : (steel ? 0.035 : 0.15) * t * t;
+      const rotation = steel ? angle - Math.PI / 2 : angle + t * spin;
+      const scale = steel ? 1 - t : 1 - t * 0.6;
       return {
+        offset: t,
         opacity: 1 - t * t,
-        transform:
-          "translate(" +
-          dx * t +
-          "px," +
-          (dy * t + drop) +
-          "px) rotate(" +
-          (angle + t * 3) +
-          "rad) scale(" +
-          (1 - t * 0.6) +
-          ")",
+        transform: `translate(${dx * travel}px,${dy * travel + size * drop}px) rotate(${rotation}rad) scale(${scale})`,
       };
     });
     const chip = effect(
@@ -102,7 +103,9 @@ function burst(host, x, y, material, blue, amount, delay) {
       x,
       y,
       frames,
-      320 + Math.random() * (blue ? 590 : 260),
+      steel
+        ? 150 + Math.random() * 125
+        : 320 + Math.random() * (blue ? 590 : 180),
       delay,
     );
     if (blue) chip.textContent = i % 2 ? "✧" : "✦";
@@ -243,6 +246,50 @@ function wake(hit, threshold) {
   }
 }
 
+function swing(dir, response) {
+  const release = contactMs + response.hold;
+  const frame = (time, angle, opacity) => ({
+    offset: time / 235,
+    transform: `rotate(${angle * dir}deg)`,
+    opacity,
+  });
+  return [
+    frame(0, 54, 0.65),
+    frame(contactMs, 0, 1),
+    frame(release, 0, 1),
+    frame(release + 55, response.rebound, 0.84),
+    frame(235, response.rebound + 7, 0),
+  ];
+}
+
+// Pause at full compression, then let the harder materials rebound faster.
+function recoil(figure, response, blue, progress, accent, arm, dir, index) {
+  const force = (accent ? 1.32 : 1) * (blue ? 4 + progress * 2 : response.kick);
+  const twist = (blue ? -1 : 1) * force * (arm * 3.2 + dir * 0.13);
+  const lift = (blue ? -force : force) * (index >= 3 ? 0.7 : 1);
+  const lateral = dir * (blue ? 1 : -1) * force * 0.55;
+  const frame = (offset, amount) => ({
+    offset,
+    translate: `${lateral * amount}px ${lift * amount}px`,
+    rotate: `${twist * amount}deg`,
+  });
+  const frames = blue
+    ? [frame(0, 0), frame(0.2, 1), frame(0.6, -0.36), frame(1, 0)]
+    : [
+        frame(0, 0),
+        frame(0.085, 1),
+        frame(response.hold / response.settle, 1),
+        frame(0.51, -response.rebound / 70),
+        frame(0.72, 0.14),
+        frame(1, 0),
+      ];
+  figure.animate(frames, {
+    id: "kick",
+    delay: contactMs,
+    duration: blue ? 260 : response.settle,
+  });
+}
+
 export function strike(hit, index, d, volume, blue, progress, first) {
   const layer = hit.parentElement.querySelector(".effects");
   const now = performance.now(),
@@ -267,6 +314,12 @@ export function strike(hit, index, d, volume, blue, progress, first) {
   if (reduced.matches) return;
   const head = hit.querySelector('[data-head="' + index + '"]');
   if (!head) return;
+  // Measure the resting nail, even if the previous strike is mid-recoil.
+  const figure = hit.querySelector(".figure");
+  figure
+    .getAnimations()
+    .find((a) => a.id === "kick")
+    ?.cancel();
   const pt = new DOMPoint(0, -5).matrixTransform(head.getScreenCTM());
   const box = layer.getBoundingClientRect(),
     x = pt.x - box.left,
@@ -293,40 +346,40 @@ export function strike(hit, index, d, volume, blue, progress, first) {
           },
           { opacity: 0, transform: "translate(" + 20 * dir + "%,-20%)" },
         ]
-      : [
-          { transform: "rotate(54deg)", opacity: 0.65 },
-          { transform: "rotate(0deg)", opacity: 1, offset: contactMs / 235 },
-          { transform: "rotate(0deg)", opacity: 1, offset: 0.42 },
-          { transform: "rotate(28deg)", opacity: 0 },
-        ],
+      : swing(dir, response),
     blue ? 330 : 235,
   );
   tool.style.setProperty("--side", dir);
+  // Mirror the grip as well as the head when hitting a left-facing nail.
+  if (dir === -1) tool.style.transformOrigin = "-37% 91%";
   tool.innerHTML = blue ? tongs : hammer;
-  const figure = hit.querySelector(".figure");
-  const force = (accent ? 1.32 : 1) * (blue ? 4 + progress * 2 : response.kick);
-  // Torque reverses on extraction. An off-center blow spins more than a chest strike.
-  const arm = x / box.width - 0.5;
-  const twist = (blue ? -1 : 1) * force * (arm * 3.2 + dir * 0.13);
-  const lift = (blue ? -force : force) * (index >= 3 ? 0.7 : 1);
-  figure
-    .getAnimations()
-    .filter((a) => a.id === "kick")
-    .forEach((a) => a.cancel());
-  figure.animate(
-    [
-      { translate: "0 0", rotate: "0deg" },
-      {
-        translate: dir * (blue ? 1 : -1) * force * 0.55 + "px " + lift + "px",
-        rotate: twist + "deg",
-        offset: 0.15,
-      },
-      { translate: "0 -2px", rotate: -twist * 0.38 + "deg", offset: 0.55 },
-      { translate: "0 0", rotate: "0deg" },
-    ],
-    { id: "kick", delay: contactMs, duration: blue ? 260 : 195 },
+  recoil(
+    figure,
+    response,
+    blue,
+    progress,
+    accent,
+    x / box.width - 0.5,
+    dir,
+    index,
   );
-  burst(layer, x, y, d.m, blue, accent ? 14 : 5, contactMs);
+  burst(layer, x, y, d.m, blue, accent ? 14 : 5, contactMs, dir);
+  if (!blue && d.m !== 0) {
+    const steel = d.m === 2;
+    effect(
+      layer,
+      steel ? "glint spark" : "glint split",
+      x,
+      y,
+      [
+        { transform: "scale(.35)", opacity: 1 },
+        { transform: "scale(1)", opacity: 0.94, offset: 0.24 },
+        { transform: "scale(1.12)", opacity: 0 },
+      ],
+      steel ? 98 : 80,
+      contactMs,
+    ).style.rotate = dir * 42 + "deg";
+  }
   effect(
     layer,
     "impact",

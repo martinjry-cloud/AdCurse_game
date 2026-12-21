@@ -69,6 +69,7 @@ export function doll(d, blue, key, rate, power = [1, 2, 1]) {
       path(`M-6 0Q-1 8 -2 ${l}q3 8 5 0L4 0Z`, "#120d18") +
         circle(0, l, 3, "#080912"),
     );
+  const ink = m === 2 ? (happy ? "#d6fffa" : "#ffc089") : "#211320";
   const face =
     happy || stage >= 2
       ? group(
@@ -77,12 +78,12 @@ export function doll(d, blue, key, rate, power = [1, 2, 1]) {
             happy
               ? "M-32 0q9 -15 18 0M14 0q9 -15 18 0"
               : "M-32 -6l17 6M32 -6L15 0",
-            "#211320",
+            ink,
             6,
           ) +
             line(
               happy ? "M-13 14q13 18 26 0" : "M-18 13Q0 31 22 7",
-              "#211320",
+              ink,
               5,
             ) +
             (stage >= 2 ? drip(-23, 0, 34) + drip(23, 0, 26) : ""),
@@ -116,7 +117,7 @@ export function doll(d, blue, key, rate, power = [1, 2, 1]) {
           <stop offset="1" stop-color="#1e2331"/>
         </linearGradient>
       </defs>
-      <image id="${id}-body" href="/${side}${m}.webp" x="-159" y="-10" width="318" height="318"/>
+      <image id="${id}-body" href="/${side}${m}.webp?v=2.2" x="-159" y="-10" width="318" height="318"/>
       ${["left", "right"].map((dir) => `<image class="cord ${dir}" href="/cord-${side}-${dir}.webp" x="-159" y="-10" width="318" height="318"/>`).join("")}
       <g class="details">` +
     (stage ? drip(-8, 145, 40) + drip(5, 148, 49) : "") +

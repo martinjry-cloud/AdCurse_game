@@ -129,8 +129,10 @@ export function game(file = ":memory:") {
     }
     p.stock ??= [0, 0, 0, 0];
     let judgment;
+    // The client selects by inventory position. Older hit saves used REPLACE,
+    // which moved the last struck doll to the end of SQLite's row order.
     const dolls = all(
-      "select data from dolls where owner=? and w=?",
+      "select data from dolls where owner=? and w=? order by json_extract(data,'$.number'), rowid",
       uid,
       w,
     ).map((x) => JSON.parse(x.data));
@@ -354,7 +356,7 @@ export function game(file = ":memory:") {
         (x) => !compact || (op === "hit" && x === d),
       ))
         run(
-          "insert or replace into dolls values(?,?,?,?)",
+          "insert into dolls values(?,?,?,?) on conflict(id) do update set data=excluded.data",
           x.id,
           uid,
           w,

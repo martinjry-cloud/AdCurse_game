@@ -13,6 +13,45 @@ from playwright.sync_api import expect, sync_playwright
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def check_contacts(page):
+    # Exercise both materials and both hammer orientations without changing a save
+    # or relying on the material randomly awarded to the test player.
+    contacts = page.evaluate("""async () => {
+      const {strike} = await import('/feedback.js');
+      const {contactMs} = await import('/sound.js');
+      const {landscape, doll} = await import('/art.js');
+      const card = document.querySelector('.play .card');
+      const results = [];
+      for (const m of [1, 2]) {
+        const d = {m, n: Array.from({length: 5}, () => ({t: 0, h: 5}))};
+        for (let index = 0; index < d.n.length; index++) {
+          card.innerHTML = landscape(false) + '<button class="hit">' +
+            doll(d, false, 'play', .02) + '</button><div class="effects"></div>';
+          const hit = card.querySelector('.hit');
+          strike(hit, index, d, 0, false, .1, true);
+          const tool = card.querySelector('.tool');
+          const swing = tool.getAnimations()[0];
+          swing.pause();
+          swing.currentTime = contactMs;
+          const tip = new DOMPoint(0, 0).matrixTransform(tool.querySelector('svg').getScreenCTM());
+          const head = card.querySelector('[data-head="' + index + '"]');
+          const nail = new DOMPoint(0, -5).matrixTransform(head.getScreenCTM());
+          const kick = card.querySelector('.figure').getAnimations().find(a => a.id === 'kick');
+          const chip = card.querySelector(m === 1 ? '.chip.wood' : '.chip.metal');
+          results.push({
+            m, index, error: Math.hypot(tip.x - nail.x, tip.y - nail.y),
+            synced: [kick, chip.getAnimations()[0]].every(a => a.effect.getTiming().delay === contactMs)
+          });
+          swing.play();
+        }
+      }
+      return results;
+    }""")
+    for hit in contacts:
+        assert hit["error"] < 1 and hit["synced"], hit
+    expect(page.locator(".chip, .tool, .impact, .glint")).to_have_count(0)
+
+
 def play(browser, url, env, mobile):
     code = subprocess.check_output(
         ["node", "admin.js", "invite"], cwd=ROOT, env=env, text=True
@@ -182,7 +221,7 @@ def play(browser, url, env, mobile):
     press("sound")
     press("strike")
     expect(page.locator("#counter")).to_have_text("4 회")
-    expect(page.locator(".tool, .chip, .impact")).to_have_count(0)
+    expect(page.locator(".tool, .chip, .impact, .glint")).to_have_count(0)
     press("home")
     press("join:0")
     expect(page.locator("#counter")).to_have_text("4 회")
@@ -214,6 +253,7 @@ def play(browser, url, env, mobile):
     press("home")
     press("join:0")
     expect(page.locator("#counter")).to_have_text("28 회")
+    check_contacts(page)
     assert not errors, errors
     page.close()
     print("PASS", "touch" if mobile else "desktop")

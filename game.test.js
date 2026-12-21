@@ -54,6 +54,36 @@ test("first hit, diminishing depth, material strength and cumulative art", () =>
     weight({ m: 0, n: [{ t: 2, h: 12 }] }),
   );
 });
+test("repeated hits preserve inventory order and stay on the selected doll", () => {
+  const { send, d, strike } = setup();
+  const second = send("draw").dolls[1];
+  send("place", { doll: d.id, index: 0 });
+  send("slot");
+  const nail = send("state").bag.findIndex((n) => n > 0);
+  send("place", { doll: second.id, index: nail });
+  const ids = [d.id, second.id];
+  for (let count = 1; count <= 3; count++) {
+    const { dolls } = strike();
+    assert.deepEqual(
+      dolls.map((x) => x.id),
+      ids,
+    );
+    assert.deepEqual(
+      dolls.map((x) => x.n[0].h),
+      [count, 0],
+    );
+  }
+  send("hit", { doll: second.id, index: 0, count: 2 });
+  const saved = send("state").dolls;
+  assert.deepEqual(
+    saved.map((x) => x.id),
+    ids,
+  );
+  assert.deepEqual(
+    saved.map((x) => x.n[0].h),
+    [3, 2],
+  );
+});
 test("five dolls, five nails and daily grants", () => {
   const { send, advance, d } = setup();
   for (let i = 0; i < 4; i++) send("draw");
@@ -239,7 +269,7 @@ test("scene assets exist for both sides and every material, with mint purificati
       assert.match(art, new RegExp("url\\(#play" + prefix + "-mint\\)"));
       assert.match(art, new RegExp("/" + prefix + m + "\\.webp"));
       const files = Array.from(
-        art.matchAll(/href="\/(.+?\.webp)"/g),
+        art.matchAll(/href="\/([^"]+\.webp)(?:\?[^"]*)?"/g),
         (x) => x[1],
       );
       assert.deepEqual(files, [

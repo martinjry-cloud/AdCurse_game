@@ -1,0 +1,75 @@
+"""Build the offline Windows x64 executable with Python 3.11+ and Go 1.24+."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import zipfile
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parents[1]
+NODE = "node-v24.22.3-win-x64"
+# https://nodejs.org/dist/v24.22.3/SHASUMS256.txt
+CHECKSUM = "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f"
+APP = "local.js server.js game.js access.js backup.js rules.js arena.js package.json".split()
+PUBLIC = [
+    "index.html", "style.css", "app.js", "art.js", "chart.js", "feedback.js",
+    "rhythm.js", "sound.js", "altar.webp", "pond.webp",
+    *(f"music/{i}.mp3" for i in range(10)),
+    *(f"{side}{i}.webp" for side in ("red", "blue") for i in range(3)),
+    *(f"cord-{side}-{end}.webp" for side in ("red", "blue") for end in ("left", "right")),
+]
+
+
+def put(archive, name, data):
+    entry = zipfile.ZipInfo(name)  # Fixed timestamps and permissions for reproducible builds.
+    entry.create_system = 3
+    entry.external_attr = 0o100600 << 16
+    entry.comment = hashlib.sha256(data).hexdigest().encode("ascii")
+    archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+
+
+def make_payload(runtime, payload):
+    with runtime.open("rb") as src:
+        if hashlib.file_digest(src, "sha256").hexdigest() != CHECKSUM:
+            raise ValueError(f"Expected official {NODE}.zip (SHA-256 mismatch)")
+        src.seek(0)
+        with zipfile.ZipFile(src) as node, zipfile.ZipFile(payload, "w") as archive:
+            for name in ("node.exe", "LICENSE"):
+                put(archive, "runtime/" + name, node.read(f"{NODE}/{name}"))
+            for name in [*APP, *("public/" + item for item in PUBLIC)]:
+                path = REPO / name
+                if path.resolve() != path:
+                    raise ValueError(f"Unexpected symlink: {path}")
+                put(archive, name, path.read_bytes())
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("node_zip", type=Path, help=f"Official {NODE}.zip")
+    parser.add_argument("output", type=Path, help="Output .exe outside the source tree")
+    args = parser.parse_args()
+    target = args.output.resolve()
+    if target.suffix.lower() != ".exe" or target.is_relative_to(REPO):
+        parser.error("Choose an .exe path outside this repository")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as directory:
+        work = Path(directory)
+        payload = work / "payload.zip"
+        make_payload(args.node_zip, payload)
+        for name in ("main.go", "cache.go"):
+            shutil.copyfile(HERE / name, work / name)
+        # No build-time downloads or native runtime dependencies.
+        env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0",
+                   GOTOOLCHAIN="local", GOPROXY="off", GOWORK="off", GOFLAGS="")
+        subprocess.run(["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w -buildid=",
+                        "-o", "Inyeon.exe", "main.go", "cache.go"], cwd=work, env=env, check=True)
+        (work / "Inyeon.exe").replace(target)
+    with target.open("rb") as exe:
+        print(hashlib.file_digest(exe, "sha256").hexdigest(), target)
+
+
+if __name__ == "__main__":
+    main()

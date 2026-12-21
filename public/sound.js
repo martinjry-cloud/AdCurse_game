@@ -73,10 +73,10 @@ export function playSound(
     const at =
       ctx.currentTime +
       (finish || combo || reduced.matches ? 0 : contactMs / 1000);
-    const envelope = (node, offset, length, level) => {
+    const envelope = (node, offset, length, level, attack = 0.002) => {
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0, offset);
-      gain.gain.linearRampToValueAtTime(level, offset + 0.002);
+      gain.gain.linearRampToValueAtTime(level, offset + attack);
       gain.gain.exponentialRampToValueAtTime(0.0001, offset + length);
       node.connect(gain).connect(bus);
     };
@@ -93,14 +93,14 @@ export function playSound(
       osc.start(start);
       osc.stop(start + length);
     };
-    const texture = (hz, length, level, delay = 0) => {
+    const texture = (hz, length, level, delay = 0, attack) => {
       const src = ctx.createBufferSource(),
         filter = ctx.createBiquadFilter();
       src.buffer = noise;
       filter.type = "bandpass";
       filter.frequency.value = hz;
       src.connect(filter);
-      envelope(filter, at + delay, length, level);
+      envelope(filter, at + delay, length, level, attack);
       src.start(at + delay, Math.random() * 0.18, length);
     };
 
@@ -135,22 +135,27 @@ export function playSound(
       return;
     }
 
-    tone(188 * pitch, first || accent ? 0.22 : 0.135, 0.32 * strength, 0.39);
     if (material === 0) {
       // Two short brushes of fibre follow the muted impact.
+      tone(188 * pitch, first || accent ? 0.22 : 0.135, 0.32 * strength, 0.39);
       tone(238 * pitch, 0.13 * tail, 0.23 * strength, 0.65);
       texture(1610 * pitch, 0.074, 0.7 * strength);
       texture(970 * pitch, 0.175 * tail, 0.27 * strength, 0.019);
     } else if (material === 1) {
-      texture(1050 * pitch, 0.063, 0.51 * strength);
-      tone(304 * pitch, 0.19 * tail, 0.3 * strength, 0.89);
-      tone(681 * pitch, 0.125 * tail, 0.15 * strength);
-      tone(1013 * pitch, 0.074 * tail, 0.085 * strength);
+      // A dry edge crack, the block's hollow knock, then a small splinter snap.
+      texture(1960 * pitch, 0.046, 0.56 * strength, 0, 0.0008);
+      tone(175 * pitch, 0.18 * tail, 0.36 * strength, 0.49);
+      tone(270 * pitch, 0.17 * tail, 0.32 * strength, 0.89, 0.0014);
+      tone(684 * pitch, 0.102 * tail, 0.19 * strength, 0.95);
+      tone(1530 * pitch, 0.043, 0.14 * strength, 0.76, 0.006);
     } else {
-      texture(3020 * pitch, 0.042, 0.35 * strength);
-      tone(624 * pitch, 0.39 * tail, 0.2 * strength, 0.99);
-      tone(985 * pitch, 0.24 * tail, 0.105 * strength);
-      tone(1717 * pitch, 0.16 * tail, 0.073 * strength);
+      // The heavy plate settles quickly. Only its inharmonic modes ring on.
+      texture(3450 * pitch, 0.036, 0.5 * strength, 0, 0.0005);
+      tone(158 * pitch, 0.215 * tail, 0.39 * strength, 0.45);
+      tone(352 * pitch, 0.155 * tail, 0.23 * strength, 0.94);
+      tone(658 * pitch, 0.44 * tail, 0.15 * strength);
+      tone(1207 * pitch, 0.235 * tail, 0.1 * strength);
+      tone(2348 * pitch, 0.095 * tail, 0.072 * strength);
     }
   } catch {
     // Keep the gesture playable if the device denies audio.

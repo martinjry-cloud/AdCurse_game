@@ -38,6 +38,7 @@ const { player } = db
   .get();
 db.close();
 const { handleRequest } = await import("./server.js");
+const version = "2.2";
 const host = "127.0.0.1";
 const server = createServer((req, res) => {
   const authority = host + ":" + req.socket.localPort;
@@ -50,7 +51,7 @@ const server = createServer((req, res) => {
     res.end();
     return;
   }
-  if (req.url === "/healthz") res.setHeader("X-Inyeon-Local", "2.1");
+  if (req.url === "/healthz") res.setHeader("X-Inyeon-Local", version);
   handleRequest(req, res, player);
 });
 
@@ -69,7 +70,8 @@ for (let port = 3177; ; port++) {
         redirect: "error",
         signal: AbortSignal.timeout(700),
       }).catch(() => null);
-      if (running?.ok && running.headers.get("X-Inyeon-Local") === "2.1") break;
+      if (running?.ok && running.headers.get("X-Inyeon-Local") === version)
+        break;
     }
     if (port >= 3186) throw e;
   }
@@ -81,7 +83,15 @@ console.log("게임 중에는 이 창을 열어 두세요. 종료하려면 Ctrl+
 if (openBrowser) {
   const [command, ...args] =
     process.platform === "win32"
-      ? ["rundll32.exe", "url.dll,FileProtocolHandler", address]
+      ? [
+          join(
+            process.env.SystemRoot || "C:\\Windows",
+            "System32",
+            "rundll32.exe",
+          ),
+          "url.dll,FileProtocolHandler",
+          address,
+        ]
       : [process.platform === "darwin" ? "open" : "xdg-open", address];
   const hint = () => console.log("브라우저 주소창에서 열어 주세요.", address);
   spawn(command, args, { stdio: "ignore" })
@@ -91,5 +101,9 @@ if (openBrowser) {
     });
 }
 for (const signal of ["SIGINT", "SIGTERM"]) {
-  process.once(signal, () => server.close(() => process.exit(0)));
+  process.once(signal, () => {
+    server.close(() => process.exit(0));
+    // Let in-flight requests finish, but don't wait on a browser's idle preconnect.
+    setTimeout(() => server.closeAllConnections(), 1500).unref();
+  });
 }

@@ -599,7 +599,7 @@ function render() {
   bar();
   if (s.solo) {
     document.title = "인연록 · 로컬 모드";
-    $("footer").textContent = "로컬 모드 · 이 기기에만 저장됩니다　·　v2.1";
+    $("footer").textContent = "로컬 모드 · 이 기기에만 저장됩니다　·　v2.2";
   }
   main.innerHTML = {
     home,

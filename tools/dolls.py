@@ -6,7 +6,7 @@ Pass -- 0, -- 1 or -- 2 to render only one material.
 import os
 import random
 import sys
-from math import sin, cos, tau, pi, exp
+from math import sin, cos, tau
 
 import bpy
 from mathutils import Vector
@@ -15,7 +15,6 @@ scene = bpy.context.scene
 bpy.ops.object.select_all(action='SELECT')
 bpy.ops.object.delete(use_global=False)
 scene.render.engine = 'CYCLES'
-scene.cycles.samples = 48
 scene.cycles.max_bounces = 3
 scene.cycles.use_denoising = False
 scene.render.film_transparent = True
@@ -70,7 +69,7 @@ def textured(horizontal, iron):
     coords = nodes.new("ShaderNodeTexCoord")
     stretch = nodes.new("ShaderNodeVectorMath")
     stretch.operation = 'MULTIPLY'
-    scale = (.46, .38, .44) if iron else (.33, .018, .16)
+    scale = (.065, 1.21, .38) if iron else (.33, .018, .16)
     stretch.inputs[1].default_value = (scale[1], scale[0], scale[2]) if horizontal else scale
     link(coords.outputs['Object'], stretch.inputs[0])
     grain = nodes.new("ShaderNodeTexNoise")
@@ -81,8 +80,8 @@ def textured(horizontal, iron):
     ramp = nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements.remove(ramp.color_ramp.elements[1])
     palette = (
-        [(0, (.032, .044, .061)), (.38, (.085, .099, .12)), (.52, (.19, .24, .3)),
-         (.64, (.27, .34, .42)), (.72, (.49, .46, .4))]
+        [(0, (.007, .009, .018)), (.38, (.023, .029, .047)), (.52, (.04, .05, .078)),
+         (.64, (.058, .077, .108)), (.78, (.10, .13, .18))]
         if iron else
         [(0, (.043, .011, .006)), (.38, (.12, .029, .009)), (.46, (.32, .105, .024)),
          (.56, (.51, .193, .054)), (.62, (.23, .043, .008)), (.73, (.38, .13, .036))]
@@ -95,9 +94,18 @@ def textured(horizontal, iron):
     coarse = nodes.new("ShaderNodeTexNoise")
     coarse.inputs['Scale'].default_value = .19
     link(coords.outputs['Object'], coarse.inputs['Vector'])
-    link(coarse.outputs['Fac'], surface.inputs['Roughness'])
+    if iron:
+        # Satin highlights on broad flats with finer brushed detail over them.
+        satin = nodes.new('ShaderNodeMapRange')
+        satin.inputs['To Min'].default_value = .18
+        satin.inputs['To Max'].default_value = .32
+        coarse.inputs['Scale'].default_value = .045
+        link(coarse.outputs['Fac'], satin.inputs['Value'])
+        link(satin.outputs['Result'], surface.inputs['Roughness'])
+    else:
+        link(coarse.outputs['Fac'], surface.inputs['Roughness'])
     relief = nodes.new("ShaderNodeBump")
-    relief.inputs['Strength'].default_value = .48
+    relief.inputs['Strength'].default_value = .23 if iron else .48
     relief.inputs['Distance'].default_value = .22 if iron else .62
     link(grain.outputs['Fac'], relief.inputs['Height'])
     link(relief.outputs['Normal'], surface.inputs['Normal'])
@@ -200,78 +208,126 @@ def straw(local, profile):
             tube(coords, radii, random.randrange(6), 5 if fraction > 1 else 7)
 
 
-def carving(local, profile, horizontal):
-    """Lathed timber and forged plates with grooves near hand-tooled seams."""
-    sides = 48
+def section(w, h, bevel):
+    """A flat face, a cut corner and a narrower lip to catch the rim light."""
+    b = min(bevel, w*.58, h*.72)
+    quarter = [(w, h-b*1.35), (w-b*.78, h-b*.13), (w-b, h)]
+    return [*quarter, *((-v, z) for v, z in reversed(quarter)),
+            *((-v, -z) for v, z in quarter), *((v, -z) for v, z in reversed(quarter))]
+
+
+def slab(local, rings, bevel, mat, edge, end):
     start = len(verts)
-    cuts = [random.uniform(0, tau) for _ in range(7)]
-    ends = [(profile[0][0]-.6, profile[0][1]-.85), *profile,
-            (profile[-1][0]+.6, profile[-1][1]-.85)]
-    for i, (u, w) in enumerate(ends):
-        for j in range(sides):
-            phase = tau*j/sides
-            notch = 0
-            if kind == 1:
-                notch = sum(exp(-200*(1-cos(phase-a-.04*sin(u*.12)))) for a in cuts)
-            rho = w * (1 - .1*notch)
-            if kind == 1:
-                rho += random.uniform(-.39, .39)
-            verts.append(point(*local(u, rho*cos(phase), rho*sin(phase))))
+    for i, (u, w, h) in enumerate(rings):
+        contour = section(w, h, bevel)
+        n = len(contour)
+        for j, (v, z) in enumerate(contour):
+            verts.append(point(*local(u, v, z)))
             if i:
-                v = start+i*sides+j
-                end = start+i*sides+(j+1) % sides
-                faces.append((v-sides, v, end, end-sides))
-                indices.append(int(horizontal))
-    faces.extend([tuple(range(start, start+sides)), tuple(reversed(range(len(verts)-sides, len(verts))))])
-    indices.extend([2, 2])
+                a = start+i*n+j
+                b = start+i*n+(j+1) % n
+                faces.append((a-n, a, b, b-n))
+                indices.append(edge if j in (1, 3) else mat)
+    faces.extend([tuple(range(start, start+n)), tuple(reversed(range(len(verts)-n, len(verts))))])
+    indices.extend([end]*2)
 
-    def radius(u):
-        for (start, a), (end, b) in zip(profile, profile[1:]):
-            if start <= u <= end:
-                return a+(b-a)*(u-start)/(end-start)
-        return profile[-1][1]
 
-    for k in range(11 if kind == 1 else 28):
-        u = random.uniform(profile[0][0], profile[-1][0]-12)
-        a = random.uniform(.4, 2.75)
-        size = random.uniform(7, 32 if kind == 1 else 13)
-        direction = random.choice([-.07, .08]) if kind == 2 else .002
-        stroke = []
-        for j in range(10):
-            t = min(profile[-1][0], u+j*size/9)
-            rho = radius(t)+.06
-            a += direction + random.uniform(-.025, .025)
-            stroke.append(local(t, rho*cos(a), rho*sin(a)))
-        width = random.uniform(.15, .54) if kind == 1 else random.uniform(.055, .21)
-        tube(stroke, [width*sin(pi*(i+.2)/9.5) for i in range(10)], 3 if k % 4 else 4, 5)
+def rivet(local, u, v, z, size):
+    """Black washer behind a hammered hexagonal bronze head."""
+    for heights, radii, idx, n in [
+        ((-.6, .4), (1.35, 1.22), 3, 12),
+        ((0, 1.1, 1.7), (1, 1, .67), 5, 6),
+    ]:
+        tube([local(u, v, z+t) for t in heights], [size*r for r in radii], idx, n)
+
+
+def carved_part(local, profile, depth, bevel, horizontal=False):
+    """Chamfered blocks with cut ends and fine incisions following the grain."""
+    mat = int(horizontal)
+    bevel *= 1.24 if kind == 1 else 1
+    a, w0 = profile[0]
+    b, w1 = profile[-1]
+    cap = min(2.3, depth*.2)
+    slab(local, [(a-cap, w0-cap, depth-cap), *((u, w, depth) for u, w in profile),
+                 (b+cap, w1-cap, depth-cap)], bevel, mat, 11 if kind == 2 else mat, 2)
+    span = min(w for u, w in profile) - bevel - 1
+    # On wood these are knife splits with one pale sliver of exposed grain.
+    # On metal they are fine diagonal scuffs against the blackened face.
+    for _ in range(max(2, int((b-a)*span/(60 if kind == 1 else 115)))):
+        u = random.uniform(a, b-5)
+        length = min(b-u, random.uniform(7, 24 if kind == 1 else 12))
+        width = random.uniform(.18, .54) if kind == 1 else random.uniform(.055, .14)
+        delta = random.uniform(-1, 1) if kind == 1 else random.choice((-1, 1))*length*.78
+        v = random.uniform(-span+max(-delta, 0), span-max(0, delta))
+        line = [(u+t*length, v+t*delta+random.uniform(-.38, .38)) for t in (0, .3, .44, .8, 1)]
+        for offset, shade in [(0, 3), (width, 4)]:
+            tube([local(x, y+offset, depth+.035) for x, y in line],
+                 [.04, width, width*.8, width*.5, .025], shade, 4)
+
+
+def binding(local, u, w, h):
+    if kind == 2:
+        # A single squared cuff with polished borders and a row of fasteners.
+        slab(local, [(u+t, w+d, h+d) for t, d in [
+            (-4.7, -.8), (-4, .5), (-3, .5), (-2.4, -.1),
+            (2.4, -.1), (3, .5), (4, .5), (4.7, -.8),
+        ]], w*.29, 6, 7, 6)
+        for s in (-1, 0, 1):
+            rivet(local, u, s*w*.55, h, 1.86)
+    else:
+        for k in range(4):
+            raise_by = 1.5 if k == 2 else 0
+            contour = section(w+raise_by, h+raise_by, w*.25)
+            ring = [local(u+(k-1.5)*2.15 + (.22 if k == 2 else .04)*v,
+                          v, z) for v, z in [*contour, contour[0]]]
+            tube(ring, 1.32, 6+k % 2, 8)
+
+
+def blocks():
+    def vertical(u, v, z):
+        return -v, u, z - v*.09
+
+    carved_part(vertical, [(6, 34), (10, 38), (18, 38), (37, 23), (42, 23)], 18, 8)
+    carved_part(vertical, [(44, 21), (54, 31), (89, 31), (100, 21), (106, 19)], 21, 8)
+    carved_part(vertical, [(106, 19), (117, 33), (152, 33), (166, 25), (171, 25)], 23, 8)
+    if kind == 2:
+        for s in (-1, 0, 1):
+            rivet(vertical, 12, s*22, 18, 1.65)
+    binding(vertical, 43, 25, 23)
+    binding(vertical, 170, 27, 24)
+    for s in (-1, 1):
+        def arm(u, v, z):
+            return s*u, 132+s*v, z-6
+
+        def leg(u, v, z):
+            return s*(12+.155*u)-.988*v, 167+.988*u+s*.155*v, z
+
+        carved_part(arm, [(12, 14), (32, 19), (70, 19), (83, 13), (89, 13)], 14, 6, True)
+        carved_part(arm, [(89, 12), (109, 20), (114, 20)], 12, 5, True)
+        binding(arm, 89, 15, 15)
+        carved_part(leg, [(0, 11), (19, 15), (48, 15), (58, 11), (63, 11)], 14, 5)
+        carved_part(leg, [(63, 10), (72, 13), (96, 13), (106, 10)], 11, 4.5)
+        carved_part(leg, [(107, 10), (124, 19), (128, 19)], 11, 4)
+        binding(leg, 63, 13, 15)
+        binding(leg, 107, 12, 12.5)
 
 
 def bundle(origin, dx, dy, profile, bindings):
     def local(u, v, z):
         return (origin[0]+dx*u-dy*v, origin[1]+dy*u+dx*v, origin[2]+z)
-    if kind == 0:
-        straw(local, profile)
-    else:
-        carving(local, profile, dy == 0)
+    straw(local, profile)
     for u, w in bindings:
-        # Three dark loops plus a contrasting diagonal wrap, or riveted bronze bands.
         for k in range(4):
             ring = []
             for j in range(65):
                 a = tau*j/64
-                offset = (k-1.5)*2.05
-                if kind != 2:
-                    offset += (2.45 if k == 2 else .78)*sin(a+1.6*k)
-                rho = w + (.73 if k == 2 and kind != 2 else 0)
+                offset = (k-1.5)*2.05 + (2.45 if k == 2 else .78)*sin(a+1.6*k)
+                rho = w + (.73 if k == 2 else 0)
                 ring.append(local(u+offset, rho*cos(a), rho*sin(a)))
             tube(ring, 1.3, 6+k % 2, 8)
-        if kind == 2:
-            for a in (.56, 1.57, 2.58):
-                tube([local(u, r*cos(a), r*sin(a)) for r in (w-.4, w+1.2, w+2.3)],
-                     [1.7, 2.3, 1.4], 5, 12)
 
 
-def build():
+def straw_body():
     bundle((0, 0, 0), 0, 1, [
         (4, 37), (10, 37), (23, 30), (39, 20), (44, 19), (54, 24), (69, 29),
         (84, 28), (98, 22), (106, 17), (115, 25), (136, 34), (152, 32),
@@ -286,6 +342,13 @@ def build():
             (0, 10), (11, 13), (30, 17), (46, 16), (60, 10), (65, 9),
             (74, 12), (85, 13), (98, 12), (105, 9), (110, 9), (117, 14), (129, 20),
         ], [(63, 11.5), (107, 11.5)])
+
+
+def build():
+    if kind == 0:
+        straw_body()
+    else:
+        blocks()
     for k in range(3):
         tube([(22*cos(tau*j/60), 104+3*k+2*sin(tau*j/60), 22*sin(tau*j/60))
               for j in range(61)], 2.15, 8, 10)
@@ -309,7 +372,9 @@ def make_mesh(name):
     obj = bpy.data.objects.new(name, mesh)
     scene.collection.objects.link(obj)
     mesh.polygons.foreach_set('material_index', indices)
-    mesh.polygons.foreach_set('use_smooth', [True]*len(indices))
+    # Only straw, cord and twine are rounded. Preserve the flat facet normals.
+    soft = {6, 7, 8, 9, 10} if kind == 1 else {8, 9, 10}
+    mesh.polygons.foreach_set('use_smooth', [not kind or i in soft for i in indices])
     verts.clear()
     faces.clear()
     indices.clear()
@@ -319,6 +384,7 @@ def make_mesh(name):
 args = sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else ['0', '1', '2']
 for kind in map(int, args):
     random.seed(8344)
+    scene.cycles.samples = 80 if kind == 2 else 48
     verts, faces, indices = [], [], []
     build()
     obj = make_mesh(['Rice straw', 'Carved wood', 'Iron'][kind])
@@ -329,14 +395,23 @@ for kind in map(int, args):
     else:
         slots.append(textured(False, kind == 2))
         slots.append(textured(True, kind == 2))
-        slots.append(material('Cut end', (.12, .04, .015)))
+        slots.append(material('Cut end', (.12, .04, .015)) if kind == 1 else slots[0])
         slots.append(material('Crack', (.032, .006, .003)))
-        slots.append(material('Glint', (.62, .39, .14)))
+        slots.append(material('Glint', (.62, .39, .14) if kind == 1 else (.21, .28, .36)))
         slots.append(material('Rivet', (.69, .48, .20), .72, .29))
     slots.append(material('Band', (.26, .11, .023), .74) if kind == 2 else material('Twine', (.026, .009, .004)))
     slots.append(material('Band', (.49, .25, .07), .74) if kind == 2 else material('Twine', (.087, .034, .009)))
     for value in (1, .62, .83):
         slots.append(yarn(False, value))
+    if kind == 2:
+        # A narrow studio strip reflects diagonally across the black iron plates.
+        strip = light((-64, -145, 215), 129000, 29, (.67, .81, 1))
+        strip.shape = 'RECTANGLE'
+        strip.size_y = 320
+        strip_object = bpy.context.object
+        strip_object.visible_diffuse = False
+        strip_object.rotation_euler.z = -.65
+        slots.append(material('Honed bevel', (.44, .51, .59), .72, .29))
     # The two loose ends share the body camera. Keep each as a distinct
     # object so the game can swing it independently from the tied knot.
     tails = {}
@@ -381,5 +456,7 @@ for kind in map(int, args):
             bpy.ops.render.render(write_still=True)
             tail.visible_camera = False
         obj.visible_camera = True
+    if kind == 2:
+        bpy.data.objects.remove(strip_object, do_unlink=True)
     for item in [obj, *tails.values()]:
         bpy.data.objects.remove(item, do_unlink=True)

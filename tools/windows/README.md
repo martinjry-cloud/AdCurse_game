@@ -1,0 +1,17 @@
+# Windows x64 로컬 실행 파일 만들기
+
+Python 3.11 이상과 Go 1.24 이상의 표준 라이브러리를 사용합니다. Linux에서도 Windows용 단일 콘솔 실행 파일을 만들 수 있습니다.
+
+1. [공식 Node.js 24.22.3 Windows x64 압축 파일](https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip)을 저장소 밖에 내려받습니다. 압축을 풀지 마세요. 빌드 스크립트가 SHA-256을 확인합니다.
+2. 저장소 루트에서 아래 명령으로 캐시 검증 테스트와 빌드를 실행합니다.
+
+```sh
+go test tools/windows/cache.go tools/windows/cache_test.go
+python tools/windows/build.py ../node-v24.22.3-win-x64.zip ../Inyeon-2.2.exe
+```
+
+빌드 스크립트는 임시 폴더에 실행에 필요한 파일과 Node 실행 파일, 라이선스를 묶습니다. 개인 DB, 초대 정보와 환경 설정 파일은 제외합니다. 배포할 파일은 생성한 EXE 하나입니다. 원본 파일과 Python, zlib, Go 버전을 맞추면 동일한 빌드를 재현할 수 있습니다.
+
+실행 파일을 열면 Windows 사용자 폴더 `%LOCALAPPDATA%\InyeonLocal\app` 아래에 묶음별로 게임이 풀리고 기본 브라우저가 열립니다. 브라우저 자동 실행을 생략하려면 `--no-browser`를 사용합니다. 종료는 콘솔에서 Ctrl+C를 누르세요.
+
+매번 파일 목록과 SHA-256을 확인합니다. 캐시가 손상되면 게임을 닫고 오류가 난 `app` 아래의 해당 버전 폴더만 다른 위치로 옮긴 뒤 다시 실행하세요. 게임 기록 `%LOCALAPPDATA%\InyeonLocal\local.sqlite`는 이 폴더 바깥에 보관됩니다.

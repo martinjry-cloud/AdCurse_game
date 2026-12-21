@@ -425,6 +425,7 @@ footer {
   color: #baffff;
 }
 .chip {
+  translate: -50% -50%;
   width: 3px;
   height: 13px;
   background: #ffdf89;
@@ -432,17 +433,66 @@ footer {
   box-shadow: 0 0 4px #cc7c46;
 }
 .wood {
-  background: #dc8336;
-  width: 6px;
-  height: 9px;
-  border-radius: 2px;
+  background: linear-gradient(
+    105deg,
+    #ffedaa 32%,
+    #e08a3a 34% 62%,
+    #7b3216 65%
+  );
+  width: 7px;
+  height: 15px;
+  border-radius: 0;
+  clip-path: polygon(12% 0, 100% 27%, 66% 100%, 0 61%);
+}
+.wood:nth-child(odd) {
+  width: 4px;
+  height: 10px;
 }
 .metal {
-  background: white;
-  height: 20px;
+  background: linear-gradient(#ff721c, #fff7a0, white 80%);
+  width: 2px;
+  height: 27px;
   box-shadow:
     0 0 5px #ffcf4e,
     0 0 13px #ff9121;
+}
+.glint {
+  translate: -50% -50%;
+  width: 17%;
+  aspect-ratio: 1;
+  background: radial-gradient(white 8%, #ffde87 32%, #ff8c20);
+  clip-path: polygon(
+    0 48%,
+    40% 43%,
+    24% 14%,
+    50% 40%,
+    61% 0,
+    59% 42%,
+    100% 54%,
+    57% 57%,
+    81% 83%,
+    51% 61%,
+    40% 100%,
+    42% 57%
+  );
+}
+.glint.spark {
+  width: 23%;
+  background: radial-gradient(white 15%, #b6eaff 36%, #ffcb73);
+  clip-path: polygon(
+    0 50%,
+    44% 46%,
+    32% 24%,
+    47% 43%,
+    50% 2%,
+    54% 46%,
+    100% 50%,
+    54% 54%,
+    71% 77%,
+    53% 56%,
+    50% 98%,
+    46% 54%
+  );
 }
 .petal {
   font-size: 21px;
