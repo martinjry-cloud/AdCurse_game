@@ -827,3 +827,25 @@ dialog .wrap + .wrap {
   font-size: 13px;
   color: #745338;
 }
+.tap-mark {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 16px;
+  height: 16px;
+  border: 2px solid #fef6e6;
+  border-radius: 50%;
+  opacity: 0;
+}
+.tap-mark.on-beat {
+  border-color: #ffdc77;
+  box-shadow: 0 0 7px #ffd978;
+}
+#grade[data-grade="PERFECT"] {
+  color: #fff1ba;
+}
+#chorus {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

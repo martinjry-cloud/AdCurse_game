@@ -118,7 +118,15 @@ export function game(file = ":memory:") {
       p.bag[0]++;
     }
     live.tick(w, now);
-    if (b.op === "pulse") return live.pulse(uid, p, now);
+    if (b.op === "pulse") {
+      const pulse = live.pulse(uid, p, now);
+      if (b.waiting === true)
+        pulse.ready = !!one(
+          "select 1 from dolls, json_each(dolls.data, '$.n') as nail where w=? and json_extract(nail.value, '$.h')>0 limit 1",
+          w,
+        );
+      return pulse;
+    }
     p.stock ??= [0, 0, 0, 0];
     let judgment;
     const dolls = all(

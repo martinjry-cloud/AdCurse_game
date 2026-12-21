@@ -196,3 +196,27 @@ test("blue pulls use the shared clock, regional counts respect opt-out and one p
   call("a", "region", { index: 0 }, start + 430);
   assert.equal(call("b", "pulse", {}, start + 500).sync.regions.length, 0);
 });
+
+test("waiting purifiers see availability only after the first strike, without doll data", () => {
+  const { call, player } = fixture();
+  const hit = player("origin");
+  const check = () => call("viewer", "pulse", { waiting: true }, start + 400);
+  assert.equal(check().ready, false);
+  hit(start);
+  const response = check();
+  assert.equal(response.ready, true);
+  assert(!("dolls" in response));
+  assert(!JSON.stringify(response).includes("origin"));
+  assert(!("ready" in call("viewer", "pulse")));
+});
+
+test("replaying a committed batch after losing the response never adds hits or rhythm points", () => {
+  const { call, player } = fixture();
+  const hit = player("a");
+  for (const delay of [100, 1600, 9000])
+    hit(start, null, { id: "dropped-response" }, delay);
+  const state = call("a", "state", { span: "week" }, start + 10000);
+  assert.equal(state.red, 1);
+  assert.equal(state.dolls[0].n[0].h, 1);
+  assert.equal(state.ranks.rows[0].points, 100);
+});

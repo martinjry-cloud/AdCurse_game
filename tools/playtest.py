@@ -41,6 +41,12 @@ def play(browser, url, env, mobile):
         button.tap() if mobile else button.click()
 
     if not mobile:
+        waiting = browser.new_page()
+        waiting.goto(url)
+        waiting.locator("#code").fill(code)
+        waiting.locator("#entry button").click()
+        waiting.locator('[data-a="join:1"]').click()
+        expect(waiting.locator(".hit")).to_contain_text("저주인형으로 이동")
         press("join:1")
         expect(page.locator(".hit")).to_contain_text("저주인형으로 이동")
     press("join:0")
@@ -69,6 +75,9 @@ def play(browser, url, env, mobile):
     expect(page.locator(".cards")).to_be_visible(timeout=3000)
     press("join:0")
     expect(page.locator("#counter")).to_have_text("2 회")
+    if not mobile:
+        expect(waiting.locator('.hit[data-a="copy"]')).to_be_visible()
+        waiting.close()
     press("edit")
     page.locator("dialog input").first.fill("local-test-note")
     press("save")
@@ -131,6 +140,32 @@ def play(browser, url, env, mobile):
     press("items")
     expect(page.locator("#war")).to_contain_text("안개")
     press("close")
+    # Desktop loses the acknowledgements after a commit. Touch loses
+    # the requests before the server receives them. Both must end at 3.
+    page.evaluate("""(mobile) => {
+      const original = window.fetch;
+      window.retries = [];
+      window.fetch = async (...args) => {
+        const body = args[1]?.body;
+        if (body && JSON.parse(body).op === 'hit') {
+          window.retries.push(body);
+          if (window.retries.length < 3) {
+            if (!mobile) await original(...args);
+            throw new TypeError('connection lost');
+          }
+          window.fetch = original;
+        }
+        return original(...args);
+      };
+    }""", mobile)
+    press("strike")
+    expect(page.locator("#grade")).to_contain_text("연결 복구 중")
+    press("home")
+    expect(page.locator(".cards")).to_be_visible()
+    attempts = page.evaluate("window.retries")
+    assert len(attempts) == 3 and len(set(attempts)) == 1
+    press("join:0")
+    expect(page.locator("#counter")).to_have_text("3 회")
     assert not errors, errors
     page.close()
     print("PASS", "touch" if mobile else "desktop")

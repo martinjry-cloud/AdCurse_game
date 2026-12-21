@@ -7,11 +7,15 @@ const milestones = [
   [500, "어디선가 웃고 있다…"],
   [777, "무언가 깨어나고 있다."],
   [1000, "검은 기운이 흘러내린다."],
+  [1250, "실타래가 저절로 풀린다…"],
+  [1500, "그림자가 먼저 고개를 돌린다."],
+  [1750, "누가 날 부른 것 같은데…"],
+  [2000, "드디어 눈이 마주쳤다!"],
 ];
 export function nextReaction(total) {
   return (
     milestones.find(([n]) => n > total)?.[0] ??
-    (Math.floor(total / 1000) + 1) * 1000
+    (Math.floor(total / 100) + 1) * 100
   );
 }
 // Transient feedback only. The API remains authoritative for progress and rewards.
@@ -19,7 +23,7 @@ const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const streaks = new WeakMap();
 let context, noise;
 
-function playSound(volume, material, depth, blue, finish = false) {
+function playSound(volume, material, depth, blue, finish = false, combo = 0) {
   if (!volume || !window.AudioContext) return;
   try {
     context ??= new AudioContext();
@@ -43,6 +47,12 @@ function playSound(volume, material, depth, blue, finish = false) {
       osc.start(at);
       osc.stop(at + duration);
     };
+    if (combo) {
+      const pitch = [523, 587, 659, 784, 880][(combo - 1) % 5];
+      tone(pitch, 0.25, 0.14);
+      if (combo % 5 === 0) tone(pitch * 1.5, 0.45, 0.12, 0.075);
+      return;
+    }
     if (finish) {
       [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.9, 0.23, i * 0.11));
       return;
@@ -246,7 +256,20 @@ export function strike(hit, index, d, volume, blue, progress) {
   );
 }
 
-export function confirmed(hit, d, blue, batch, done, volume) {
+export function confirmed(hit, d, blue, batch, done, volume, judgment) {
+  if (!done && judgment?.grade === "PERFECT") {
+    playSound(volume, 0, 0, blue, false, judgment.combo);
+    if (!reduced.matches) {
+      const grade = document.querySelector("#grade");
+      grade.animate(
+        [
+          { textShadow: "0 0 12px #ffd977", color: "#fff" },
+          { textShadow: "0 0 0 transparent", color: "#ffd789" },
+        ],
+        480,
+      );
+    }
+  }
   const layer = hit.parentElement.querySelector(".effects");
   if (blue) {
     if (!done) return;
@@ -281,7 +304,7 @@ export function confirmed(hit, d, blue, batch, done, volume) {
     ? ["오늘도 고생 많았어.", "잠깐 쉬었다 해도 돼.", "우리 제법 친해졌네."]
     : ["망치가 먼저 지치겠어.", "오늘도 야근이었어?", "우리 꽤 친해졌네."];
   const line =
-    total >= 2000 && Math.floor(before / 100) < Math.floor(total / 100)
+    before >= 2000 && Math.floor(before / 100) < Math.floor(total / 100)
       ? phrases[Math.floor(total / 100) % phrases.length]
       : milestones.find(([n]) => before < n && total >= n)?.[1];
   if (!line) return;

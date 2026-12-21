@@ -61,11 +61,26 @@ function toast(t) {
   $("[role=status]").textContent = t;
   toastTimer = setTimeout(() => ($("[role=status]").textContent = ""), 3000);
 }
+let reconnecting = false;
+function waitForConnection(delay) {
+  return new Promise((resolve) => {
+    function resume() {
+      clearTimeout(timer);
+      window.removeEventListener("online", resume);
+      resolve();
+    }
+    const timer = setTimeout(resume, delay);
+    window.addEventListener("online", resume);
+  });
+}
 async function api(op, data = {}) {
   const id = uuid();
   const body = JSON.stringify({ op, id, w: s?.w, account: s?.local, ...data });
   let res, a;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  const batch = op === "hit" || op === "pull";
+  // Keep this exact request (including id, account, target and timestamps)
+  // until acknowledged. A lost response can follow a committed transaction.
+  for (let attempt = 0; ; attempt++) {
     try {
       const start = performance.now();
       res = await fetch("/api", {
@@ -75,11 +90,18 @@ async function api(op, data = {}) {
         body,
         signal: AbortSignal.timeout(8000),
       });
+      if (batch && res.status >= 500) throw Error();
       a = await res.json();
       if (a.now) sample(a.now, start);
       break;
     } catch {
-      if (attempt || !["hit", "pull", "state"].includes(op))
+      if (batch) {
+        reconnecting = true;
+        $("#grade").textContent = "연결 복구 중 · 이 화면을 유지해 주세요";
+        await waitForConnection(Math.min(5000, 400 * 2 ** attempt));
+        continue;
+      }
+      if (attempt || op !== "state")
         throw Error("연결을 확인한 후 다시 시도해 주세요.");
     }
   }
@@ -93,6 +115,9 @@ async function api(op, data = {}) {
     throw Error(a.error);
   }
   if (["login", "logout", "erase"].includes(op)) return;
+  if (batch && reconnecting) {
+    $("#grade").textContent = "연결 복구 · 기록 확인 완료";
+  }
   if (a.compact) {
     s = { ...s, ...a };
     return;
@@ -223,7 +248,7 @@ function playing() {
       )
     : 0;
   const available = s.bag.findIndex((x) => x > 0);
-  const noTarget = blue && !d && !s.counts.some(Boolean);
+  const noTarget = blue && (!d || done) && !(s.ready ?? s.counts.some(Boolean));
   const title = noTarget
     ? "저주인형으로 이동"
     : blue
@@ -259,7 +284,7 @@ function playing() {
  <button class="hit" data-a="${action}">${figure(d || { m: 2, n: [] }, blue)}<span class="stage">${blue ? "익명 복제본 · " + s.clean + "개 정화" : r.materials[d.m] + " · " + Math.floor(total / 1000) + "단계"}</span>
  ${note ? '<span class="note">' + esc(note) + "</span>" : ""}
  <div class="copy"><strong id="counter">${blue ? (done ? "정화 완료" : n ? n.total - n.left + " / " + n.total : "정화의 사도") : total + " 회"}</strong>
- <p>${blue ? (d ? "정화 집게 · 원본은 그대로 유지됩니다" : noTarget ? "아직 정화할 못이 없어요. 먼저 못을 박아 보세요." : "복제본을 받고 인형을 눌러 보세요") : "다음 변화까지 " + (nextMark - total) + "회"}</p>
+ <p>${blue ? (noTarget ? "못이 박히면 여기서 바로 정화할 수 있어요." : done ? "모든 못을 뽑았어요. 다음 인형도 도와줄까요?" : d ? "정화 집게 · 원본은 그대로 유지됩니다" : "복제본을 받고 인형을 눌러 보세요") : "다음 변화까지 " + (nextMark - total) + "회"}</p>
  <span class="cta">${icon(blue && !noTarget ? "lotus" : "hammer")}${title}</span></div></button><div aria-hidden="true" class="effects"></div></div>
  <section class="panel ${blue ? "cool" : ""}"><div class="row"><h3>${titles[+blue]}</h3>${btn("home", "뜰로 돌아가기")}</div>
  ${blue ? "<p>다른 인형이 없으면 내 인형을 복제합니다. 못이 하나도 없을 땐 저주인형을 먼저 한 번 두드려 보세요.</p>" : `<div class="wrap">${s.dolls.map((x, i) => btn("select:" + i, i + 1 + " " + r.materials[x.m], i === selected ? "active" : "")).join("")}${btn("draw", "＋ 뽑기 (" + s.free + ")", "", !s.free || s.dolls.length >= s.cap)}</div><small>보관함 ${s.dolls.length} / ${s.cap} · 첫 입장 시 1개 자동 지급</small>`}
@@ -424,6 +449,7 @@ async function poll() {
     (!$(".hit") && !$("#war") && !$("#news"))
   )
     return;
+  const waiting = page === "blue" && !s.copy?.n.some((x) => x.left);
   const account = s.local,
     start = performance.now();
   polling = true;
@@ -431,12 +457,25 @@ async function poll() {
     const response = await fetch("/api", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op: "pulse", account }),
+      body: JSON.stringify({ op: "pulse", account, waiting }),
       signal: AbortSignal.timeout(4500),
     });
+    if (s?.local !== account || busy) return;
+    if (response.status === 401 && !saving && !pending) return gate();
+    if (response.status === 409) return location.reload();
     if (!response.ok) return;
     const live = await response.json();
-    if (s?.local !== account || live.now < s.now) return;
+    if (s?.local !== account || busy || live.now < s.now) return;
+    if (
+      waiting &&
+      page === "blue" &&
+      !s.copy?.n.some((x) => x.left) &&
+      live.ready !== (s.ready ?? s.counts.some(Boolean))
+    ) {
+      s.ready = live.ready;
+      updatePlay();
+      if (live.ready) toast("정화할 인형이 도착했어요.");
+    }
     sample(live.now, start);
     if ($("#news") && (s.red !== live.red || s.blue !== live.blue)) {
       s.red = live.red;
@@ -634,27 +673,41 @@ async function sendBatch() {
       index: nail,
     });
     recentBatches.push({ at: performance.now(), count });
-    if (page === "blue" && !current().n[nail].left) {
+    if (page === "blue" && !current().n[nail]?.left) {
       nail = current().n.findIndex((x) => x.left);
       pending = 0;
       times = [];
     }
     inFlight = 0;
     updatePlay();
-    if (s.judgment && $("#grade"))
+    if (s.judgment && $("#grade")) {
+      $("#grade").dataset.grade = s.judgment.grade;
       $("#grade").textContent =
         s.judgment.grade +
         " · +" +
         (s.judgment.points / 100).toFixed(2) +
         (s.judgment.combo ? " · " + s.judgment.combo + " 콤보" : "");
+    }
     const done = page === "blue" && nail === -1;
     if (done) completedAt = performance.now();
-    confirmed($(".hit"), current(), page === "blue", count, done, volume);
+    confirmed(
+      $(".hit"),
+      current(),
+      page === "blue",
+      count,
+      done,
+      volume,
+      s.judgment,
+    );
     if (pending) displayPending();
   } catch (e) {
     toast(e.message);
-    if (s && $(".hit")) updatePlay();
+    if (s && $(".hit")) {
+      $("#grade").textContent = "기록을 확인해 주세요";
+      updatePlay();
+    }
   } finally {
+    reconnecting = false;
     inFlight = 0;
   }
 }
@@ -674,7 +727,7 @@ document.addEventListener("click", async (e) => {
     i = +arg;
   if (["join", "sound", "strike"].includes(a)) unlock();
   if (a === "strike") {
-    if (busy) return;
+    if (busy || reconnecting) return;
     const blue = page === "blue",
       d = current(),
       n = d.n[nail];
@@ -689,7 +742,17 @@ document.addEventListener("click", async (e) => {
     )
       return;
     if (!pending) mission = s.battles[+blue]?.id;
-    times.push(clock());
+    const stamp = clock();
+    times.push(stamp);
+    const marker = $(".tap-mark");
+    const delta = stamp - Math.round(stamp / 1000) * 1000;
+    marker.style.left = 25 - delta / 40 + "%";
+    marker.classList.toggle("on-beat", Math.abs(delta) <= s.trial.windows[0]);
+    marker.getAnimations().forEach((animation) => animation.cancel());
+    marker.animate(
+      [{ opacity: 1 }, { opacity: 1, offset: 0.45 }, { opacity: 0 }],
+      360,
+    );
     pending++;
     displayPending();
     const progress = blue

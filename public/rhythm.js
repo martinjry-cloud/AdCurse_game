@@ -7,7 +7,9 @@ let offset = Date.now() - performance.now(),
   loading,
   started,
   loudness = 0,
-  active = false;
+  active = false,
+  retryAfter = 0,
+  frameId;
 export const clock = () => Math.round(performance.now() + offset);
 export function sample(server, start) {
   const end = performance.now();
@@ -28,6 +30,11 @@ function stop() {
 }
 export async function music(enabled, volume) {
   active = enabled;
+  if (enabled && !frameId) frameId = requestAnimationFrame(frame);
+  if (!enabled && frameId) {
+    cancelAnimationFrame(frameId);
+    frameId = undefined;
+  }
   loudness = volume;
   if (!context || !enabled || !volume || document.hidden) {
     stop();
@@ -37,10 +44,12 @@ export async function music(enabled, volume) {
   const { track } = chart(clock());
   if (loaded?.track !== track) {
     stop();
-    if (loading) return;
+    if (loading || performance.now() < retryAfter) return;
     loading = true;
     try {
-      const response = await fetch("/music/" + track + ".mp3");
+      const response = await fetch("/music/" + track + ".mp3", {
+        signal: AbortSignal.timeout(15000),
+      });
       if (!response.ok) return;
       const buffer = await context.decodeAudioData(
         await response.arrayBuffer(),
@@ -50,6 +59,7 @@ export async function music(enabled, volume) {
     } catch {
       return;
     } finally {
+      if (loaded?.track !== track) retryAfter = performance.now() + 15000;
       loading = false;
     }
     return music(active, loudness);
@@ -71,7 +81,7 @@ export async function music(enabled, volume) {
 }
 export const strip = `<section class="rhythm">
 <div class="row"><span id="track"></span><strong id="grade">금빛 선에 맞춰 인형을 누르세요</strong></div>
-<div class="lane" aria-hidden="true"><div class="dots"></div></div>
+<div class="lane" aria-hidden="true"><div class="dots"></div><i class="tap-mark"></i></div>
 <div id="chorus"></div><div id="mission"></div></section>`;
 function frame() {
   const dots = document.querySelector(".dots");
@@ -89,6 +99,5 @@ function frame() {
     const label = document.querySelector("#track");
     if (label.textContent !== text) label.textContent = text;
   }
-  requestAnimationFrame(frame);
+  frameId = requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
