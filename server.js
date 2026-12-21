@@ -64,7 +64,7 @@ const files = Object.fromEntries(
     ...renders,
   ].map((x) => ["/" + x, readFileSync("public/" + x)]),
 );
-createServer(async (req, res) => {
+export async function handleRequest(req, res, localPlayer) {
   const route = req.url.split("?")[0];
   const path = route === "/" ? "/index.html" : route;
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -146,6 +146,8 @@ createServer(async (req, res) => {
           (value ? lifetime : 0) +
           (secure ? "; Secure" : ""),
       );
+    if (localPlayer && ["login", "logout"].includes(body.op))
+      return fail(400, "로컬 모드에서는 로그인하지 않습니다");
     if (body.op === "login") {
       const ip = req.socket.remoteAddress;
       if ((attempts.get(ip) || 0) >= 100)
@@ -158,7 +160,7 @@ createServer(async (req, res) => {
       cookie(result.session);
       return res.end('{"ok":true}');
     }
-    const player = authenticate(db, session);
+    const player = localPlayer ?? authenticate(db, session);
     if (!player) return fail(401, "초대 코드로 입장해 주세요");
     // A different tab may have replaced the session after this page loaded.
     if (body.account !== undefined || body.op === "erase") {
@@ -178,12 +180,16 @@ createServer(async (req, res) => {
     if (["begin", "claim", "cancel"].includes(body.op))
       return fail(403, "비공개 테스트에서는 상점을 이용할 수 없습니다");
     const data = act(player, body);
-    if (body.op === "erase") cookie("");
+    if (!localPlayer && body.op === "erase") cookie("");
     res.end(
       JSON.stringify(
         body.op === "pulse" || data.compact || data.deleted
           ? data
-          : { ...data, rules: { ...rules, mockAds: false } },
+          : {
+              ...data,
+              solo: !!localPlayer,
+              rules: { ...rules, mockAds: false },
+            },
       ),
     );
   } catch (e) {
@@ -202,4 +208,12 @@ createServer(async (req, res) => {
     res.writeHead(400);
     res.end(JSON.stringify({ error: e.message }));
   }
-}).listen(process.env.PORT || 3000, process.env.HOST || "127.0.0.1");
+}
+
+// The network service always authenticates with the invitation cookie.
+if (import.meta.main ?? process.argv[1] === import.meta.filename) {
+  createServer((req, res) => handleRequest(req, res)).listen(
+    process.env.PORT || 3000,
+    process.env.HOST || "127.0.0.1",
+  );
+}

@@ -597,6 +597,10 @@ function ranking() {
 
 function render() {
   bar();
+  if (s.solo) {
+    document.title = "인연록 · 로컬 모드";
+    $("footer").textContent = "로컬 모드 · 이 기기에만 저장됩니다　·　v2.1";
+  }
   main.innerHTML = {
     home,
     results,
@@ -999,11 +1003,15 @@ document.addEventListener("click", async (e) => {
           `<div class="levels">
           <label>효과음 <input type="range" name="effects" min="0" max="1" step=".05" value="${effects}"><output>${Math.round(effects * 100)}%</output></label>
           <label>배경음악 <input type="range" name="music" min="0" max="1" step=".05" value="${backing}"><output>${Math.round(backing * 100)}%</output></label>
-          </div><p>인형 확률 · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>못 확률 · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신</p><p>입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다.</p>` +
+          </div><p>인형 확률 · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>못 확률 · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신</p><p>${s.solo ? "로컬 모드 · 이 컴퓨터에 게임 기록이 자동 저장됩니다. 메모는 지금 사용 중인 브라우저에 저장됩니다." : "입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다."}</p>` +
             btn("clear", "이 기기의 내 메모 삭제") +
             '<hr><div class="wrap">' +
-            btn("logout", "로그아웃") +
-            btn("eraseAsk", "참여 종료 · 기록 삭제", "red") +
+            (s.solo ? "" : btn("logout", "로그아웃")) +
+            btn(
+              "eraseAsk",
+              s.solo ? "내 로컬 기록 삭제" : "참여 종료 · 기록 삭제",
+              "red",
+            ) +
             "</div>",
         );
         for (const slider of modal.querySelectorAll(".levels input"))
@@ -1031,9 +1039,15 @@ document.addEventListener("click", async (e) => {
         return;
       case "eraseAsk":
         show(
-          "참여를 종료할까요?",
-          "<p>초대 코드가 폐기되고 서버의 내 진행 기록, 게시글, 이 브라우저의 내 메모가 삭제됩니다. 복구할 수 없습니다.</p><p>합산 점수와 이미 만들어진 익명 복제본은 유지됩니다. 다른 기기의 메모는 해당 기기에서 먼저 삭제해 주세요.</p>" +
-            btn("erase", "삭제하고 나가기", "red"),
+          s.solo ? "내 로컬 기록을 삭제할까요?" : "참여를 종료할까요?",
+          (s.solo
+            ? "<p>이 컴퓨터에 저장한 개인 진행 기록, 게시글과 이 브라우저의 내 메모가 삭제됩니다. 진영 점수 합계는 유지됩니다. 복구할 수 없습니다.</p>"
+            : "<p>초대 코드가 폐기되고 서버의 내 진행 기록, 게시글, 이 브라우저의 내 메모가 삭제됩니다. 복구할 수 없습니다.</p><p>합산 점수와 이미 만들어진 익명 복제본은 유지됩니다. 다른 기기의 메모는 해당 기기에서 먼저 삭제해 주세요.</p>") +
+            btn(
+              "erase",
+              s.solo ? "삭제하고 다시 시작" : "삭제하고 나가기",
+              "red",
+            ),
         );
         return;
       case "erase": {
