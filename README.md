@@ -2,13 +2,19 @@
 
 한국어 웹게임 초안. 가상의 코미디이며 현실의 인물에게 영향을 주지 않습니다. 실제 광고, 결제, 외부 분석, 외부 에셋 요청은 없습니다.
 
-**[Windows 10/11 64비트 v2.3 다운로드 · 53.4 MiB](https://github.com/martinjry-cloud/AdCurse_game/raw/4aed2711aa83c02529aa46122c9f52187e5db697/Inyeon-2.3-Windows-x64.exe)**
+**[지인 초대 서버 다운로드 · Windows 10/11 64비트](https://github.com/martinjry-cloud/AdCurse_game/raw/66bd5541304076752f4a9daa51c248066d131fa5/Inyeon-Server-2.3-Windows-x64.exe)** · [PC에서 서버 여는 방법](WINDOWS_SERVER.md)
+
+**[혼자 하기 다운로드 · Windows 10/11 64비트 v2.3 · 53.4 MiB](https://github.com/martinjry-cloud/AdCurse_game/raw/4aed2711aa83c02529aa46122c9f52187e5db697/Inyeon-2.3-Windows-x64.exe)**
 
 [세 재질 타격과 정화 영상 · 소리 포함](reference/Inyeon-2.3.mp4) · [릴리스 안내](https://github.com/martinjry-cloud/AdCurse_game/releases/tag/v2.3.0) · [SHA-256 확인값](https://github.com/martinjry-cloud/AdCurse_game/raw/4aed2711aa83c02529aa46122c9f52187e5db697/Inyeon-2.3-Windows-x64.exe.sha256)
 
+## 내 PC에서 지인 초대
+
+서버용 EXE를 실행하고 첫 번째 코드는 본인이 보관하세요. 기본은 내 PC 전용입니다. 서버 창에 `1`과 Enter를 입력할 때마다 한 명의 코드가 발급됩니다. `2`와 Enter로 Cloudflare 임시 인터넷 공유를 시작하면 브라우저로 접속할 주소가 나옵니다. 주소와 초대 코드를 개별로 보내세요. `3`은 공유 중지, `0`은 서버 종료입니다. [저장·백업·공유 주의사항](WINDOWS_SERVER.md)을 확인하세요.
+
 ## 내 PC에서 혼자 실행
 
-1. 위 링크에서 `Inyeon-2.3-Windows-x64.exe`를 바탕화면에 저장하세요. 기존 버전이 실행 중이라면 먼저 실행 창에서 Ctrl+C를 누르세요.
+1. 혼자 하기 링크에서 `Inyeon-2.3-Windows-x64.exe`를 바탕화면에 저장하세요. 기존 버전이 실행 중이라면 먼저 실행 창에서 Ctrl+C를 누르세요.
 2. 저장한 파일을 더블클릭하세요. 첫 실행 때 게임 파일과 Node.js가 사용자 폴더에 풀리고 기본 브라우저가 열립니다. 초대 코드와 별도 설치가 필요 없습니다.
 3. 게임 중에는 실행 창을 열어 두세요. 종료하려면 실행 창에서 Ctrl+C를 누르세요. 다음에는 같은 파일로 다시 시작하면 됩니다.
 
@@ -46,7 +52,7 @@ Node.js 24를 사용합니다. 프로젝트 루트에서 `node admin.js invite 1
 
 | 범위 | 확인한 결과 |
 | --- | --- |
-| 기본 규칙과 화면 | Node.js 24에서 `npm test` 37건 통과. `python tools/playtest.py`로 Chromium 데스크톱·터치, 재전송, 정화와 메모 분리 확인 |
+| 기본 규칙과 화면 | Node.js 24에서 `npm test` 39건 통과. `python tools/playtest.py`로 Chromium 데스크톱·터치, 재전송, 정화와 메모 분리 확인 |
 | 연타와 복구 | Chromium 320·390·1240px에서 재질별 505회씩 입력 후 재진입. 총 1,515회 일치. Linux WebKitGTK 447·840·1200px에서 연타와 정화 후 원본 보존 확인 |
 | 초대 서버 | 로컬 Compose와 Caddy HTTPS에서 20개 동시 계정, 요청 400건, 타격 1,200회 일치. 별도 백업 복구에서 21개 세션 무효화와 유효 계정 기록 복원 확인 |
 | Windows 로컬판 | [Windows Server 2025 자동 검사](https://github.com/martinjry-cloud/AdCurse_game/actions/runs/50921558009)에서 신규 실행, 강제 종료 후 재시작과 v2.2 저장 기록 이어하기 통과. GitHub에서 다시 받은 EXE와 빌드 원본 일치 |

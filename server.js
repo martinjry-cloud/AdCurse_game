@@ -7,8 +7,7 @@ import { daily } from "./backup.js";
 process.umask(0o077);
 const db = openDB();
 const act = game(db);
-const secure = process.env.SECURE_COOKIE === "1";
-const cookieName = secure ? "__Host-inyeon" : "inyeon";
+const secureDefault = process.env.SECURE_COOKIE === "1";
 const attempts = new Map();
 function sweep() {
   act(null, null);
@@ -64,7 +63,12 @@ const files = Object.fromEntries(
     ...renders,
   ].map((x) => ["/" + x, readFileSync("public/" + x)]),
 );
-export async function handleRequest(req, res, localPlayer) {
+export async function handleRequest(
+  req,
+  res,
+  localPlayer,
+  secure = secureDefault,
+) {
   const route = req.url.split("?")[0];
   const path = route === "/" ? "/index.html" : route;
   res.setHeader("X-Content-Type-Options", "nosniff");
@@ -132,6 +136,7 @@ export async function handleRequest(req, res, localPlayer) {
     const body = JSON.parse(buf);
     if (!body || typeof body.op !== "string")
       return fail(400, "올바른 요청이 아닙니다");
+    const cookieName = secure ? "__Host-inyeon" : "inyeon";
     const session = req.headers.cookie
       ?.split(/; */)
       .find((x) => x.startsWith(cookieName + "="))

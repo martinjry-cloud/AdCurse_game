@@ -50,7 +50,9 @@ Node.js 24와 내장 SQLite를 사용한다. 별도 npm install 없이 실행할
 
 혼자 실행할 때는 저장소 루트에서 `npm run local`을 사용한다. `local.js`는 127.0.0.1에만 연결하고 초대 없이 한 명의 기록을 불러온다. [Windows x64 단일 실행 파일](https://github.com/martinjry-cloud/AdCurse_game/raw/4aed2711aa83c02529aa46122c9f52187e5db697/Inyeon-2.3-Windows-x64.exe)은 더블클릭해 실행한다. 소스는 main, 실행 파일과 확인값은 windows-x64 브랜치에 보관한다. [빌드 안내](tools/windows/README.md)를 참고한다. 기존 로컬판과 같은 `%LOCALAPPDATA%\InyeonLocal\local.sqlite`를 사용한다.
 
-초대 기반 비공개 테스트는 별도 DB와 `npm start`를 사용한다. 터미널에서 저장소 루트를 열고 다음 순서대로 진행한다.
+Windows PC에서 지인을 초대할 때는 [서버용 실행 파일 안내](WINDOWS_SERVER.md)를 따른다. desktop.js는 사용자 폴더 InyeonServer에 별도 DB와 백업을 보관한다. 127.0.0.1:3188에서 실행하며 운영자가 콘솔에서 2를 입력한 경우에만 tunnel.js가 Cloudflare 임시 HTTPS 공유를 요청한다. 지인은 로그인 화면에 코드를 입력한다. 서버용 소스 추가 후 Node 검사 39건과 GitHub Windows 자동 검사를 통과했다. 실제 외부 공유는 시작하지 않았다.
+
+소스에서 초대 기반 비공개 테스트를 할 때는 별도 DB와 `npm start`를 사용한다. 터미널에서 저장소 루트를 열고 다음 순서대로 진행한다.
 
 ```sh
 node --version

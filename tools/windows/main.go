@@ -13,12 +13,19 @@ import (
 //go:embed payload.zip
 var payload []byte
 
+// Selected at build time, never by a browser or a user-provided script path.
+var edition = "solo"
+
 func run() error {
 	base, err := os.UserCacheDir() // %LOCALAPPDATA% on Windows
 	if err != nil || !filepath.IsAbs(base) {
 		return fmt.Errorf("Windows 사용자 데이터 폴더를 찾지 못했습니다.")
 	}
-	dir, err := install(filepath.Join(base, "InyeonLocal", "app"), payload)
+	folder, script := "InyeonLocal", "local.js"
+	if edition == "server" {
+		folder, script = "InyeonServer", "desktop.js"
+	}
+	dir, err := install(filepath.Join(base, folder, "app"), payload)
 	if err != nil {
 		return err
 	}
@@ -26,7 +33,7 @@ func run() error {
 	// No shell or arbitrary arguments. Keep Node's startup independent of global overrides.
 	os.Unsetenv("NODE_OPTIONS")
 	os.Unsetenv("NODE_PATH")
-	args := []string{"local.js"}
+	args := []string{script}
 	if len(os.Args) == 2 && os.Args[1] == "--no-browser" {
 		args = append(args, "--no-browser")
 	}
@@ -41,7 +48,11 @@ func run() error {
 }
 
 func main() {
-	fmt.Println("인연록 2.3 · 로컬 게임을 준비합니다.")
+	if edition == "server" {
+		fmt.Println("인연록 2.3 · 초대 서버를 준비합니다.")
+	} else {
+		fmt.Println("인연록 2.3 · 로컬 게임을 준비합니다.")
+	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "게임을 시작하지 못했습니다.", err)
 		fmt.Println("Enter 키를 누르면 닫힙니다.")

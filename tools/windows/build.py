@@ -1,4 +1,4 @@
-"""Build the offline Windows x64 executable with Python 3.11+ and Go 1.24+."""
+"""Build the solo game or invitation server for Windows x64."""
 import argparse
 import hashlib
 import os
@@ -13,6 +13,11 @@ REPO = HERE.parents[1]
 NODE = "node-v24.22.3-win-x64"
 # https://nodejs.org/dist/v24.22.3/SHASUMS256.txt
 CHECKSUM = "e612af99f626ab415ea225af6bce5c971feb448cb5cae250bb1c3fa50c5f7d9f"
+# Official cloudflare/cloudflared 2026.12.2 Windows AMD64 release and license.
+TUNNEL = {
+    "cloudflared-windows-amd64.exe": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
+    "cloudflared-LICENSE": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
+}
 APP = "local.js server.js game.js access.js backup.js rules.js arena.js package.json".split()
 PUBLIC = [
     "index.html", "style.css", "app.js", "art.js", "chart.js", "feedback.js",
@@ -31,7 +36,7 @@ def put(archive, name, data):
     archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
 
 
-def make_payload(runtime, payload):
+def make_payload(runtime, payload, server=None):
     with runtime.open("rb") as src:
         if hashlib.file_digest(src, "sha256").hexdigest() != CHECKSUM:
             raise ValueError(f"Expected official {NODE}.zip (SHA-256 mismatch)")
@@ -39,7 +44,16 @@ def make_payload(runtime, payload):
         with zipfile.ZipFile(src) as node, zipfile.ZipFile(payload, "w") as archive:
             for name in ("node.exe", "LICENSE"):
                 put(archive, "runtime/" + name, node.read(f"{NODE}/{name}"))
-            for name in [*APP, *("public/" + item for item in PUBLIC)]:
+            scripts = APP
+            if server:
+                scripts = ["desktop.js", "tunnel.js", "admin.js", *APP[1:]]
+                put(archive, "runtime/quick.yml", b"{}\n")
+                for name, digest in TUNNEL.items():
+                    data = (server / name).read_bytes()
+                    if hashlib.sha256(data).hexdigest() != digest:
+                        raise ValueError(f"Expected cloudflared 2026.12.2 ({name} mismatch)")
+                    put(archive, "runtime/" + name, data)
+            for name in [*scripts, *("public/" + item for item in PUBLIC)]:
                 path = REPO / name
                 if path.resolve() != path:
                     raise ValueError(f"Unexpected symlink: {path}")
@@ -50,6 +64,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("node_zip", type=Path, help=f"Official {NODE}.zip")
     parser.add_argument("output", type=Path, help="Output .exe outside the source tree")
+    parser.add_argument("--server", type=Path, help="Build the invitation server using this cloudflared directory")
     args = parser.parse_args()
     target = args.output.resolve()
     if target.suffix.lower() != ".exe" or target.is_relative_to(REPO):
@@ -58,13 +73,14 @@ def main():
     with tempfile.TemporaryDirectory(dir=target.parent) as directory:
         work = Path(directory)
         payload = work / "payload.zip"
-        make_payload(args.node_zip, payload)
+        make_payload(args.node_zip, payload, args.server)
         for name in ("main.go", "cache.go"):
             shutil.copyfile(HERE / name, work / name)
         # No build-time downloads or native runtime dependencies.
         env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0",
                    GOTOOLCHAIN="local", GOPROXY="off", GOWORK="off", GOFLAGS="")
-        subprocess.run(["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=-s -w -buildid=",
+        flags = "-s -w -buildid=" + (" -X main.edition=server" if args.server else "")
+        subprocess.run(["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=" + flags,
                         "-o", "Inyeon.exe", "main.go", "cache.go"], cwd=work, env=env, check=True)
         (work / "Inyeon.exe").replace(target)
     with target.open("rb") as exe:

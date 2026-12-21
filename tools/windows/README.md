@@ -15,3 +15,13 @@ python tools/windows/build.py ../node-v24.22.3-win-x64.zip ../Inyeon-2.3.exe
 실행 파일을 열면 Windows 사용자 폴더 `%LOCALAPPDATA%\InyeonLocal\app` 아래에 묶음별로 게임이 풀리고 기본 브라우저가 열립니다. 브라우저 자동 실행을 생략하려면 `--no-browser`를 사용합니다. 종료는 콘솔에서 Ctrl+C를 누르세요.
 
 매번 파일 목록과 SHA-256을 확인합니다. 캐시가 손상되면 게임을 닫고 오류가 난 `app` 아래의 해당 버전 폴더만 다른 위치로 옮긴 뒤 다시 실행하세요. 게임 기록 `%LOCALAPPDATA%\InyeonLocal\local.sqlite`는 이 폴더 바깥에 보관됩니다.
+
+## 지인 초대 서버용 EXE
+
+빌드할 때 [cloudflared 2026.12.2 Windows x64](https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe)와 [Apache 2.0 라이선스](https://raw.githubusercontent.com/cloudflare/cloudflared/2026.12.2/LICENSE)를 각각 `cloudflared-windows-amd64.exe`, `cloudflared-LICENSE`로 외부 폴더에 원본 그대로 저장합니다. 두 파일의 SHA-256을 빌드 도구에서 확인합니다.
+
+```sh
+python tools/windows/build.py --server ../cloudflared ../node-v24.22.3-win-x64.zip ../Inyeon-Server-2.3-Windows-x64.exe
+```
+
+서버판은 desktop.js로 시작합니다. 기본 데이터 위치는 `%LOCALAPPDATA%\InyeonServer`입니다. [서버 실행 안내](../../WINDOWS_SERVER.md)를 참고하세요. 터널 실행 시 번들 안의 빈 설정 파일을 지정하고 사용자 터널 환경 변수를 전달하지 않습니다. Windows 자동 검사 스크립트는 windows-x64 브랜치의 server_smoke.py에 있습니다.
