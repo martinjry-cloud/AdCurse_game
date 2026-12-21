@@ -1,0 +1,16 @@
+name: Windows 2.3 invitation server
+on:
+  push:
+    branches: [windows-x64]
+    paths: ['Inyeon-Server-2.3-Windows-x64.exe', 'server_smoke.py', '.github/workflows/server.yml']
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: python server_smoke.py
