@@ -1,9 +1,50 @@
 import { openDB, issue, invalidate } from "./access.js";
 import { snapshot } from "./backup.js";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 process.umask(0o077);
-const db = openDB();
 const [cmd, id] = process.argv.slice(2);
+const file = process.env.DB || "game.sqlite";
+
+function inspect(path) {
+  if (!path || !existsSync(path))
+    throw Error("검사할 DB 파일 경로를 확인하세요");
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    if (db.prepare("PRAGMA integrity_check").get().integrity_check !== "ok")
+      throw Error("DB 무결성 검사 실패");
+    const tables = new Set(
+      db
+        .prepare("SELECT name FROM sqlite_schema WHERE type='table'")
+        .all()
+        .map((r) => r.name),
+    );
+    for (const name of [
+      "invites",
+      "sessions",
+      "players",
+      "seasons",
+      "dolls",
+      "actions",
+      "comments",
+      "events",
+    ]) {
+      if (!tables.has(name))
+        throw Error("게임 DB에 필수 테이블이 없습니다. " + name);
+    }
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
+
+// Only initial invite issuance may create a database before the first server run.
+if (cmd !== "invite" && !existsSync(file))
+  throw Error("DB 파일 경로를 확인하세요");
+const db = ["check", "backup", "preflight"].includes(cmd)
+  ? inspect(file)
+  : openDB(file);
 switch (cmd) {
   case "invite": {
     const n = Number(id || 1);
@@ -35,10 +76,44 @@ switch (cmd) {
     await snapshot(db, id);
     break;
   case "check":
-    if (db.prepare("PRAGMA integrity_check").get().integrity_check !== "ok")
-      throw Error("DB 확인 필요");
     console.log("OK");
     break;
+  case "preflight": {
+    const copy = inspect(id);
+    try {
+      const sourceFile = statSync(file, { bigint: true });
+      const copyFile = statSync(id, { bigint: true });
+      if (sourceFile.dev === copyFile.dev && sourceFile.ino === copyFile.ino)
+        throw Error("운영 DB와 별도인 백업 파일을 지정하세요");
+      if (copy.prepare("SELECT 1 FROM sessions LIMIT 1").get())
+        throw Error("백업에 로그인 세션이 남아 있습니다");
+      const invitations = (source) =>
+        source
+          .prepare(
+            "SELECT player, digest FROM invites WHERE digest IS NOT NULL ORDER BY player",
+          )
+          .all();
+      const current = invitations(db);
+      if (!current.length) throw Error("사용 가능한 초대 코드가 없습니다");
+      const saved = invitations(copy);
+      if (
+        current.length !== saved.length ||
+        current.some(
+          (row, i) =>
+            row.player !== saved[i].player || row.digest !== saved[i].digest,
+        )
+      )
+        throw Error("초대 정보가 일치하지 않습니다. 새 백업을 만드세요");
+      console.log(
+        "OK · DB 및 백업 무결성, 활성 초대 " +
+          current.length +
+          "개 일치, 백업 세션 없음",
+      );
+    } finally {
+      copy.close();
+    }
+    break;
+  }
   case "reports":
     console.table(
       db.prepare("select id,side,body from comments where reported=1").all(),
@@ -73,6 +148,6 @@ switch (cmd) {
     break;
   default:
     console.log(
-      "node admin.js invite N | list | revoke N | reissue N | reports | remove ID | restore ID | status | backup FILE | check",
+      "node admin.js invite N | list | revoke N | reissue N | reports | remove ID | restore ID | status | backup FILE | check | preflight FILE",
     );
 }

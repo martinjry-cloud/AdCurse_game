@@ -63,8 +63,18 @@ docker compose exec -T game node admin.js check
 docker compose exec -T game node admin.js status
 docker compose exec -T game ls -lh /backups
 docker compose exec -T game node admin.js backup /backups/before-open.sqlite
+docker compose exec -T game node admin.js preflight /backups/before-open.sqlite
 docker compose cp game:/backups/before-open.sqlite ./before-open.sqlite
 ```
+
+preflight는 운영 DB와 별도 백업의 무결성, 필수 테이블, 활성 초대 정보 일치 여부, 백업에 로그인 세션이 없는지를 검사합니다. 초대 코드는 출력하지 않습니다. 초대를 추가·폐기·재발급한 뒤에는 다른 파일명으로 새 백업을 만들고 다시 검사하세요. 기존 백업은 덮어쓰지 않습니다. check와 backup은 잘못된 경로에 DB를 새로 만들지 않습니다.
+
+**초대 발송 직전**에는 다음 항목을 모두 확인하세요.
+
+- [ ] preflight가 OK를 출력하고 활성 초대 수가 운영자가 발급한 수와 일치합니다.
+- [ ] 외부 네트워크에서 실제 도메인의 HTTPS 접속과 로그인, 로그아웃이 됩니다. 주소만으로는 플레이할 수 없습니다.
+- [ ] 실제 휴대폰 두 대에서 서로 다른 코드로 입장해 한 명은 10회 타격하고 다른 한 명은 복제본을 정화합니다. 원본 타격 수는 그대로이며 상대방의 메모가 보이지 않습니다.
+- [ ] 백업을 서버 밖에도 보관했고 복구본으로 테스트할 수 있습니다. preflight만으로 외부 접속이나 전체 복구가 검증되지는 않습니다.
 
 자동 백업은 서버 시작 시 및 15분마다 당일 파일이 없을 때 생성하고 한국 시간 기준 오늘 포함 7일분을 같은 서버의 별도 볼륨에 보관합니다. 서버 장애를 대비해 중요 백업을 암호화한 별도 저장소에도 보관하세요. 수동 백업은 자동 만료되지 않으므로 7일 이내 폐기하고 참가자에게 보관 정책을 안내하세요. DB, 백업, 코드 목록을 소스와 함께 공유하지 마세요.
 
