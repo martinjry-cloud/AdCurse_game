@@ -7,7 +7,7 @@ Python 3.11 이상과 Go 1.24 이상의 표준 라이브러리를 사용합니�
 
 ```sh
 go test tools/windows/cache.go tools/windows/cache_test.go
-python tools/windows/build.py ../node-v24.22.3-win-x64.zip ../Inyeon-2.2.exe
+python tools/windows/build.py ../node-v24.22.3-win-x64.zip ../Inyeon-2.3.exe
 ```
 
 빌드 스크립트는 임시 폴더에 실행에 필요한 파일과 Node 실행 파일, 라이선스를 묶습니다. 개인 DB, 초대 정보와 환경 설정 파일은 제외합니다. 배포할 파일은 생성한 EXE 하나입니다. 원본 파일과 Python, zlib, Go 버전을 맞추면 동일한 빌드를 재현할 수 있습니다.

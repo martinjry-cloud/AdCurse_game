@@ -124,38 +124,53 @@ export function playSound(
     lastStrike = at;
     const strength = first ? 1.35 : accent ? 1.16 : 0.72 + spacing * 0.28;
     const tail = 0.45 + spacing * 0.55;
-    const pitch = (1 + depth * 0.11) * (0.976 + Math.random() * 0.048);
+    const variation = 0.976 + Math.random() * 0.048;
     if (blue) {
-      // The tongs click shut, then the pitch rises as the nail lifts.
+      // Friction recedes as the tongs lift the nail free of its material.
       const hz = note(Math.round(depth * 5));
-      texture(2100, 0.05, 0.34 * strength);
+      const scrape = [1350, 1980, 3100][material];
+      texture(
+        scrape * variation,
+        0.08 - 0.04 * depth,
+        (0.45 - 0.2 * depth) * strength,
+      );
       tone(hz * 0.76, 0.14, 0.2 * strength, 1.44);
-      tone(hz * 2, 0.36 * tail, 0.15 * strength, 1, 0.014);
+      tone(hz * 2, 0.36 * tail, (0.1 + 0.08 * depth) * strength, 1, 0.014);
       tone(hz * 3.01, 0.15 * tail, 0.055 * strength, 1, 0.024);
       return;
     }
 
+    // A shorter exposed shaft has a higher attack and a shorter ring.
+    // Transfer weight to the lower body modes as the head seats.
+    const pitch = variation * (1 + depth * 0.22);
+    const ring = tail * (1 - depth * 0.44);
+    const body = strength * (1 + depth * 0.22);
     if (material === 0) {
-      // Two short brushes of fibre follow the muted impact.
-      tone(188 * pitch, first || accent ? 0.22 : 0.135, 0.32 * strength, 0.39);
-      tone(238 * pitch, 0.13 * tail, 0.23 * strength, 0.65);
-      texture(1610 * pitch, 0.074, 0.7 * strength);
-      texture(970 * pitch, 0.175 * tail, 0.27 * strength, 0.019);
+      // Loose fibres rustle first, packed straw produces a blunt thump.
+      tone(188 * variation, first || accent ? 0.22 : 0.135, 0.32 * body, 0.39);
+      tone(238 * pitch, 0.13 * ring, 0.23 * strength, 0.65);
+      texture(1610 * pitch, 0.074 - depth * 0.032, 0.7 * strength);
+      texture(
+        970 * pitch,
+        0.175 * ring,
+        (0.32 - depth * 0.19) * strength,
+        0.019,
+      );
     } else if (material === 1) {
       // A dry edge crack, the block's hollow knock, then a small splinter snap.
       texture(1960 * pitch, 0.046, 0.56 * strength, 0, 0.0008);
-      tone(175 * pitch, 0.18 * tail, 0.36 * strength, 0.49);
-      tone(270 * pitch, 0.17 * tail, 0.32 * strength, 0.89, 0.0014);
-      tone(684 * pitch, 0.102 * tail, 0.19 * strength, 0.95);
-      tone(1530 * pitch, 0.043, 0.14 * strength, 0.76, 0.006);
+      tone(175 * variation, 0.18 * tail, 0.36 * body, 0.49);
+      tone(270 * pitch, 0.17 * ring, 0.32 * strength, 0.89, 0.0014);
+      tone(684 * pitch, 0.102 * ring, 0.19 * strength, 0.95);
+      tone(1530 * pitch, 0.043, 0.14 * body, 0.76, 0.006);
     } else {
       // The heavy plate settles quickly. Only its inharmonic modes ring on.
       texture(3450 * pitch, 0.036, 0.5 * strength, 0, 0.0005);
-      tone(158 * pitch, 0.215 * tail, 0.39 * strength, 0.45);
-      tone(352 * pitch, 0.155 * tail, 0.23 * strength, 0.94);
-      tone(658 * pitch, 0.44 * tail, 0.15 * strength);
-      tone(1207 * pitch, 0.235 * tail, 0.1 * strength);
-      tone(2348 * pitch, 0.095 * tail, 0.072 * strength);
+      tone(158 * variation, 0.215 * tail, 0.39 * body, 0.45);
+      tone(352 * variation, 0.155 * tail, 0.23 * body, 0.94);
+      tone(658 * pitch, 0.44 * ring, 0.15 * strength);
+      tone(1207 * pitch, 0.235 * ring, 0.1 * strength);
+      tone(2348 * pitch, 0.095 * ring, 0.072 * strength);
     }
   } catch {
     // Keep the gesture playable if the device denies audio.

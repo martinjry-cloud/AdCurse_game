@@ -210,7 +210,16 @@ function season() {
     `<b class="${i ? "blue" : "red"}">${icon(i ? "lotus" : "hammer")}${names[i]} <strong>${i ? 100 - score : score}%</strong> <small>${(i ? s.blue : s.red).toLocaleString()} P</small></b>`;
   return `<section class="panel season"><div class="center">이번 주 진영 대결 <span class="timer">${icon("clock")} <span id="time"></span></span></div><div class="balance">${team(0)}${team(1)}</div><div class="track"><i style="width:${score}%"></i></div></section>`;
 }
+// Show the next available action before the player chooses today's side.
+function purificationPreview() {
+  if (s.copy?.n.some((n) => n.left))
+    return ["남은 못을 뽑아 인형을 회복시켜 주세요", "정화 이어하기"];
+  if (s.ready ?? s.counts.some(Boolean))
+    return ["복제본에서 못을 뽑아 인형을 회복시켜요", "정화 시작"];
+  return ["먼저 저주인형을 한 번 두드려 주세요", "정화 대기"];
+}
 function home() {
+  const [hint, action] = purificationPreview();
   return (
     season() +
     '<div id="news"></div>' +
@@ -231,7 +240,7 @@ function home() {
             i,
             "a",
             0.04,
-          )}<div class="copy"><h2>${title}</h2><p>${i ? "익명의 인형에서 못을 뽑아 정화하세요" : "인형에 못을 박아 저주를 쌓으세요"}</p><span class="cta">${icon(i ? "lotus" : "hammer")}${i ? "정화 시작" : "저주 시작"}</span></div></button>`,
+          )}<div class="copy"><h2>${title}</h2><p>${i ? hint : "인형을 눌러 못을 놓고 두드려 보세요"}</p><span class="cta">${icon(i ? "lotus" : "hammer")}<span>${i ? action : "저주 시작"}</span></span></div></button>`,
       )
       .join("") +
     `</div><button class="last" style="width:100%" data-a="results">${icon("trophy")} 지난주 결과　${verdict(s.prev)} ›</button>`
@@ -241,13 +250,40 @@ function figure(d, blue) {
   const rate = r.depthRate / r.difficulty[d.m];
   return doll(d, blue, "play", rate, r.power);
 }
+function strikeHint(blue, n, total, queued = 0) {
+  if (blue) {
+    const left = n.left - queued;
+    if (left <= 0) return "마지막 한 번, 못이 빠집니다";
+    return left === n.total
+      ? "인형을 여러 번 눌러 못을 뽑으세요"
+      : "이 못을 뽑기까지 " + left + "회";
+  }
+  if (!total) return "한 번 더 누르면 망치가 내려칩니다";
+  if (total < 10) return "인형의 첫 반응까지 " + (10 - total) + "회";
+  return "다음 변화까지 " + (nextReaction(total) - total) + "회";
+}
+function playHint({ blue, d, n, done, noTarget, total, available, resume }) {
+  if (blue) {
+    if (noTarget) return "저주인형을 한 번 두드리면 정화할 수 있어요";
+    if (done) return "못을 모두 뽑았어요. 인형이 회복됐습니다";
+    if (!d) return "인형을 눌러 복제본을 받으세요";
+  }
+  if (!n) {
+    if (available >= 0) return "인형을 눌러 못을 놓으세요";
+    if (s.slot) return "인형을 눌러 오늘의 못을 뽑으세요";
+    return resume >= 0
+      ? "이미 놓은 못은 계속 두드릴 수 있어요"
+      : "내일 일반 못이 지급됩니다";
+  }
+  return strikeHint(blue, n, total);
+}
 function playing(compact = false) {
   const blue = page === "blue",
     d = current(),
     n = d?.n[nail],
     done = blue && d && !d.n.some((x) => x.left);
   const total = d ? hits(d) : 0;
-  const nextMark = nextReaction(total);
+  const resume = !blue && !n ? s.dolls.findIndex((item) => item.n.length) : -1;
   const phase = blue
     ? done
       ? "clear"
@@ -286,7 +322,9 @@ function playing(compact = false) {
           ? r.nails[available] + " 놓기"
           : s.slot
             ? "오늘의 못 뽑기"
-            : "못이 없습니다";
+            : resume >= 0
+              ? resume + 1 + "번 인형 계속하기"
+              : "못이 없습니다";
   const action = noTarget
     ? "join:0"
     : blue
@@ -299,7 +337,9 @@ function playing(compact = false) {
           ? "place:" + available
           : s.slot
             ? "slot"
-            : "empty";
+            : resume >= 0
+              ? "select:" + resume
+              : "empty";
   const note = !blue ? notes(d).filter(Boolean).join(" · ") : "";
   return (
     strip +
@@ -307,10 +347,10 @@ function playing(compact = false) {
  <button class="hit" data-a="${action}">${figure(d || { m: 2, n: [] }, blue)}<span class="stage">${blue ? "익명 복제본 · " + s.clean + "개 정화" : r.materials[d.m] + " · " + (d.number || selected + 1) + "번 인형"}</span>
  ${note ? '<span class="note">' + esc(note) + "</span>" : ""}
  <div class="copy"><strong id="counter">${blue ? (done ? "정화 완료" : n ? n.total - n.left + " / " + n.total : "정화의 사도") : total + " 회"}</strong>
- <p>${blue ? (noTarget ? "못이 박히면 여기서 바로 정화할 수 있어요." : done ? "모든 못을 뽑았어요. 다음 인형도 도와줄까요?" : d ? "정화 집게 · 원본은 그대로 유지됩니다" : "복제본을 받고 인형을 눌러 보세요") : !n ? (available >= 0 ? "인형을 눌러 못을 놓으세요" : "아래에서 사용할 못을 확인하세요") : !total ? "한 번 더 누르면 망치가 내려칩니다" : "다음 변화까지 " + (nextMark - total) + "회"}</p>
+ <p>${playHint({ blue, d, n, done, noTarget, total, available, resume })}</p>
  <span class="cta">${icon(blue && !noTarget ? "lotus" : "hammer")}${title}</span></div></button><div aria-hidden="true" class="effects"></div></div>
  <section class="panel ${blue ? "cool" : ""}"><div class="row"><h3>${titles[+blue]}</h3>${btn("home", "뜰로 돌아가기")}</div>
- ${blue ? "<p>다른 인형이 없으면 내 인형을 복제합니다. 못이 하나도 없을 땐 저주인형을 먼저 한 번 두드려 보세요.</p>" : `<div class="wrap">${s.dolls.map((x, i) => btn("select:" + i, i + 1 + " " + r.materials[x.m], i === selected ? "active" : "")).join("")}${btn("draw", "＋ 뽑기 (" + s.free + ")", "", !s.free || s.dolls.length >= s.cap)}</div><small>보관함 ${s.dolls.length} / ${s.cap} · 첫 입장 시 1개 자동 지급</small>`}
+ ${blue ? "<p>복제본에서 못을 뽑을수록 상처가 사라집니다. 원본과 타격 기록은 그대로 남아요.</p>" : `<div class="wrap">${s.dolls.map((x, i) => btn("select:" + i, i + 1 + " " + r.materials[x.m], i === selected ? "active" : "")).join("")}${btn("draw", "＋ 뽑기 (" + s.free + ")", "", !s.free || s.dolls.length >= s.cap)}</div><small>보관함 ${s.dolls.length} / ${s.cap} · 첫 입장 시 1개 자동 지급</small>`}
  ${
    d
      ? `<hr><b>${tags(d)}</b>${blue ? "" : `<p>🔒 ${notes(d).filter(Boolean).map(esc).join(" · ") || "비공개 메모 없음"}</p>${btn("edit", "태그 · 메모 편집")}`}
@@ -410,24 +450,27 @@ function updateLive() {
   if ($("#news")) {
     const gap = s.red - s.blue;
     const battles = s.battles.filter(Boolean);
-    $("#news").textContent = battles.length
-      ? battles
-          .map(
-            (m) =>
-              names[m.target] +
-              (m.status === "cleared"
-                ? " · 방어 성공"
-                : m.status === "active" && m.until > clock()
-                  ? " · 안개 발생, 도구함에서 방어에 참여하세요"
-                  : " · 안개 소멸"),
-          )
-          .join(" / ")
-      : gap
-        ? names[+(gap < 0)] +
-          " 진영이 " +
-          Math.abs(gap).toLocaleString() +
-          "점 앞서고 있습니다."
-        : "";
+    $("#news").textContent =
+      page === "home" && s.side === null
+        ? "첫 선택이 오늘의 소속이 됩니다. 양쪽 모두 플레이할 수 있어요."
+        : battles.length
+          ? battles
+              .map(
+                (m) =>
+                  names[m.target] +
+                  (m.status === "cleared"
+                    ? " · 방어 성공"
+                    : m.status === "active" && m.until > clock()
+                      ? " · 안개 발생, 도구함에서 방어에 참여하세요"
+                      : " · 안개 소멸"),
+              )
+              .join(" / ")
+          : gap
+            ? names[+(gap < 0)] +
+              " 진영이 " +
+              Math.abs(gap).toLocaleString() +
+              "점 앞서고 있습니다."
+            : "";
   }
   if ($("#chorus")) {
     $("#chorus").textContent = sync
@@ -475,7 +518,8 @@ async function poll() {
     (!$(".hit") && !$("#war") && !$("#news"))
   )
     return;
-  const waiting = page === "blue" && !s.copy?.n.some((x) => x.left);
+  const waiting =
+    (page === "blue" || page === "home") && !s.copy?.n.some((x) => x.left);
   const account = s.local,
     start = performance.now();
   polling = true;
@@ -494,13 +538,19 @@ async function poll() {
     if (s?.local !== account || busy || live.now < s.now) return;
     if (
       waiting &&
-      page === "blue" &&
+      (page === "blue" || page === "home") &&
       !s.copy?.n.some((x) => x.left) &&
       live.ready !== (s.ready ?? s.counts.some(Boolean))
     ) {
       s.ready = live.ready;
-      updatePlay();
-      if (live.ready) toast("정화할 인형이 도착했어요.");
+      if (page === "home") {
+        const [hint, action] = purificationPreview();
+        $(".cards .cool .copy p").textContent = hint;
+        $(".cards .cool .cta span").textContent = action;
+      } else {
+        updatePlay();
+        if (live.ready) toast("정화할 인형이 도착했어요.");
+      }
     }
     sample(live.now, start);
     if ($("#news") && (s.red !== live.red || s.blue !== live.blue)) {
@@ -537,7 +587,7 @@ function items() {
     "진영 도구함",
     `<p>오늘 소속 · ${names[s.side] || "미선택"}<br>첫 선택으로 자정까지 정해집니다. 소속 진영에서 방어하세요.</p>
  <div id="war"></div><hr><h3>상대 진영에 안개 보내기</h3>
- <p>최대 ${t.duration / 1000}초 뒤 자동 해제 · 타격은 그대로 유지됩니다.</p>
+ <p>최대 ${t.duration / 1000}초 뒤 자동 해제 · 타격은 계속할 수 있어요. 최근 ${t.duration / 1000}초간 활동한 상대가 ${t.group}명 미만이면 공동 결계가 개인 돌파로 바뀝니다.</p>
  <div class="wrap">${t.attacks.map((x, i) => btn("attack:" + i, x + " × " + s.stock[i], "", !s.stock[i] || s.side === null)).join("")}</div>
  <p>긴급 해제 부적 × ${s.stock[3]} ${s.tool?.until > clock() ? " · " + (s.tool.kind ? "빛" : "광클") + " 망치 적용 중" : ""}</p>
  <hr><h3>모의 보상 · 실제 광고와 결제 없음</h3>
@@ -599,7 +649,7 @@ function render() {
   bar();
   if (s.solo) {
     document.title = "인연록 · 로컬 모드";
-    $("footer").textContent = "로컬 모드 · 이 기기에만 저장됩니다　·　v2.2";
+    $("footer").textContent = "로컬 모드 · 이 기기에만 저장됩니다　·　v2.3";
   }
   main.innerHTML = {
     home,
@@ -655,9 +705,21 @@ function updatePlay() {
       .querySelector(".details")
       .replaceWith(nextFigure.querySelector(".details"));
   }
-  next.querySelector(".figure").remove();
-  for (const child of [...hit.children]) if (child !== figure) child.remove();
-  hit.append(...next.childNodes);
+  // Keep the labels mounted during bursts, especially on slow mobile renderers.
+  for (const selector of [".stage", "#counter", ".copy p"]) {
+    const label = hit.querySelector(selector);
+    const text = next.querySelector(selector).textContent;
+    if (label.textContent !== text) label.textContent = text;
+  }
+  const cta = hit.querySelector(".cta");
+  const nextCta = next.querySelector(".cta");
+  if (!cta.isEqualNode(nextCta)) cta.replaceWith(nextCta);
+  const note = hit.querySelector(".note");
+  const nextNote = next.querySelector(".note");
+  if (note?.textContent !== nextNote?.textContent) {
+    note?.remove();
+    if (nextNote) hit.querySelector(".copy").before(nextNote);
+  }
   $(".play .panel").replaceWith(template.content.querySelector(".panel"));
 }
 // Count acknowledged batches over the last second so a rapid burst cannot
@@ -693,10 +755,10 @@ function displayPending() {
   );
   $(`[data-shaft="${nail}"]`).setAttribute("d", shaftPath(len));
   $(`[data-head="${nail}"]`).setAttribute("transform", `translate(0 -${len})`);
-  $("#counter").textContent =
-    page === "blue"
-      ? n.total - n.left + unconfirmed + " / " + n.total
-      : hits(d) + unconfirmed + " 회";
+  const blue = page === "blue";
+  const total = (blue ? n.total - n.left : hits(d)) + unconfirmed;
+  $("#counter").textContent = blue ? total + " / " + n.total : total + " 회";
+  $(".hit .copy p").textContent = strikeHint(blue, n, total, unconfirmed);
 }
 // Only one batch can update the active doll at a time. A navigation
 // request locks new input, then waits for both the current and queued hits.
@@ -911,7 +973,9 @@ document.addEventListener("click", async (e) => {
         modal.close();
         toast(
           a === "attack"
-            ? "안개를 보냈습니다"
+            ? i === 2 && s.battles[1 - s.side]?.kind === 1
+              ? "상대 인원이 적어 개인 돌파로 적용됐어요"
+              : "안개를 보냈습니다"
             : a === "defend"
               ? "소속 진영에서 박자에 맞춰 인형을 누르세요"
               : "안개가 사라졌습니다",

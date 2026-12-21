@@ -22,7 +22,7 @@ def check_contacts(page):
       const {landscape, doll} = await import('/art.js');
       const card = document.querySelector('.play .card');
       const results = [];
-      for (const m of [1, 2]) {
+      for (const [m, material] of ['straw', 'wood', 'metal'].entries()) {
         const d = {m, n: Array.from({length: 5}, () => ({t: 0, h: 5}))};
         for (let index = 0; index < d.n.length; index++) {
           card.innerHTML = landscape(false) + '<button class="hit">' +
@@ -37,7 +37,7 @@ def check_contacts(page):
           const head = card.querySelector('[data-head="' + index + '"]');
           const nail = new DOMPoint(0, -5).matrixTransform(head.getScreenCTM());
           const kick = card.querySelector('.figure').getAnimations().find(a => a.id === 'kick');
-          const chip = card.querySelector(m === 1 ? '.chip.wood' : '.chip.metal');
+          const chip = card.querySelector('.chip.' + material);
           results.push({
             m, index, error: Math.hypot(tip.x - nail.x, tip.y - nail.y),
             synced: [kick, chip.getAnimations()[0]].every(a => a.effect.getTiming().delay === contactMs)
@@ -79,13 +79,17 @@ def play(browser, url, env, mobile):
         button = page.locator(f'[data-a="{name}"]').first
         button.tap() if mobile else button.click()
 
+    expect(page.locator("#news")).to_contain_text("오늘의 소속")
     if not mobile:
+        expect(page.locator(".cards .cool .cta")).to_have_text("정화 대기")
+        second_code = subprocess.check_output(
+            ["node", "admin.js", "invite"], cwd=ROOT, env=env, text=True
+        ).split()[1]
         waiting = browser.new_page()
         waiting.goto(url)
-        waiting.locator("#code").fill(code)
+        waiting.locator("#code").fill(second_code)
         waiting.locator("#entry button").click()
-        waiting.locator('[data-a="join:1"]').click()
-        expect(waiting.locator(".hit")).to_contain_text("저주인형으로 이동")
+        expect(waiting.locator(".cards .cool .cta")).to_have_text("정화 대기")
         press("join:1")
         expect(page.locator(".hit")).to_contain_text("저주인형으로 이동")
     press("join:0")
@@ -110,6 +114,7 @@ def play(browser, url, env, mobile):
     expect(page.locator("body")).to_have_attribute("data-holding", "yes")
     assert head.get_attribute("transform") != initial_depth
     expect(page.locator("#counter")).to_have_text("1 회")
+    expect(page.locator(".hit .copy p")).to_have_text("인형의 첫 반응까지 9회")
     page.evaluate("""() => {
       document.querySelector('.hit').click();
       document.querySelector('.play [data-a="home"]').click();
@@ -118,8 +123,16 @@ def play(browser, url, env, mobile):
     expect(page.locator(".cards")).to_be_visible(timeout=3000)
     press("join:0")
     expect(page.locator("#counter")).to_have_text("2 회")
+    expect(page.locator(".hit .wear")).to_have_count(1)
     if not mobile:
+        expect(waiting.locator(".cards .cool .cta")).to_have_text("정화 시작")
+        waiting.locator('[data-a="join:1"]').click()
         expect(waiting.locator('.hit[data-a="copy"]')).to_be_visible()
+        waiting.locator('.hit[data-a="copy"]').click()
+        expect(waiting.locator(".hit .wear")).to_have_count(1)
+        waiting.locator('.hit[data-a="strike"]').click()
+        waiting.locator('.play [data-a="home"]').click()
+        expect(waiting.locator(".cards .cool .cta")).to_have_text("정화 이어하기")
         waiting.close()
     press("edit")
     page.locator("dialog input").first.fill("local-test-note")
@@ -149,6 +162,7 @@ def play(browser, url, env, mobile):
     expect(page.locator("#counter")).to_have_text("정화 완료")
     expect(page.locator(".hit .purified")).to_be_visible()
     expect(page.locator(".hit [data-head]")).to_have_count(0)
+    expect(page.locator(".hit .wear")).to_have_count(0)
     press("home")
     press("join:0")
     expect(page.locator("#counter")).to_have_text("2 회")
@@ -230,8 +244,10 @@ def play(browser, url, env, mobile):
     page.emulate_media(reduced_motion="no-preference")
     press("sound")
     page.wait_for_timeout(1050)
+    initial_nodes = page.locator(".hit").evaluate("hit => hit.childNodes.length")
     sample = page.evaluate("""() => new Promise(resolve => {
       const hit=document.querySelector('.hit');
+      const labels=[...hit.querySelectorAll('.stage, .copy, #counter, .cta')];
       const start=performance.now();
       let frames=0, peak=0, count=0;
       const timer = setInterval(() => {
@@ -242,16 +258,27 @@ def play(browser, url, env, mobile):
         frames++;
         peak=Math.max(peak,document.querySelectorAll('.chip').length);
         if (count<24) return requestAnimationFrame(frame);
-        resolve({fps:Math.round((frames-1)*1000/(now-start)),peak});
+        resolve({fps:Math.round((frames-1)*1000/(now-start)),peak,
+                 stable:labels.length===4 && labels.every(label=>label.isConnected)});
       }
       requestAnimationFrame(frame);
     })""")
     print("Frame sample", sample)
+    assert sample["stable"]
     assert 0 < sample["peak"] <= (26 if mobile else 44)
     expect(page.locator("#counter")).to_have_text("28 회")
     expect(page.locator(".chip, .tool, .impact")).to_have_count(0)
+    assert page.locator(".hit").evaluate("hit => hit.childNodes.length") == initial_nodes
     press("home")
     press("join:0")
+    expect(page.locator("#counter")).to_have_text("28 회")
+    # Both daily nails spent, a new empty doll should point back to a playable one.
+    press("slot")
+    page.locator('.panel [data-a^="place:"]:enabled').first.click()
+    expect(page.locator('.hit [data-head]')).to_have_count(2)
+    press("draw")
+    expect(page.locator(".hit")).to_contain_text("1번 인형 계속하기")
+    page.locator(".hit").click()
     expect(page.locator("#counter")).to_have_text("28 회")
     check_contacts(page)
     assert not errors, errors

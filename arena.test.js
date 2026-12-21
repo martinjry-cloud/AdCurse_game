@@ -88,6 +88,28 @@ test("solo requires ten valid notes from one enrolled defender and ends exactly 
   b(start + 12000, m);
   assert.equal(call("b", "pulse", {}, start + 13000).battles[0].mine, 9);
 });
+test("a small group can clear a group attack alone, even if more players join later", () => {
+  const { player, attack, call } = fixture();
+  const hit = player("ally");
+  const m = attack(2);
+  const sender = call("sender", "state");
+  assert.equal(sender.battles[0].kind, 1);
+  assert.deepEqual(sender.stock, [1, 1, 0, 1]);
+  for (let i = 0; i < 4; i++) player("late" + i);
+  call("ally", "defend", { target: m });
+  for (let i = 1; i <= trial.goal; i++) hit(start + i * 1000, m);
+  const battle = call("ally", "pulse", {}, start + 11000).battles[0];
+  assert.equal(battle.status, "cleared");
+  assert.equal(battle.kind, 1);
+});
+test("group eligibility counts distinct recently active opponents only", () => {
+  const { player, attack, call } = fixture();
+  call("idle", "join", { side: 0 }, start - trial.duration);
+  for (let i = 0; i < 4; i++) player("ally" + i);
+  call("other", "join", { side: 1 });
+  attack(2);
+  assert.equal(call("sender", "state").battles[0].kind, 1);
+});
 test("five distinct defenders on the same ten beats, never four, mixed beats or duplicate retries", () => {
   const { call, player, attack, db } = fixture();
   const hits = Array.from({ length: 5 }, (_, i) => player("ally" + i));

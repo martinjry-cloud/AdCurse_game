@@ -355,6 +355,20 @@ export function arena(db) {
         !prev || now >= prev.until + t.cooldown,
         "상대 진영은 보호 중입니다",
       );
+      // Freeze the defense rule at launch. A small invitation group must
+      // still have a way to clear the mist before its timer runs out.
+      let kind = index;
+      if (index === 2) {
+        const active = one(
+          `select count(*) n from players p
+           where json_extract(p.data,'$.day')=? and json_extract(p.data,'$.side')=?
+           and exists (select 1 from actions a where a.owner=p.id and a.stamp>?)`,
+          p.day,
+          1 - side,
+          now - t.duration,
+        ).n;
+        if (active < t.group) kind = 1;
+      }
       p.stock[index]--;
       const until = Math.min(now + t.duration, chart(now).epoch + 86400000);
       run(
@@ -362,7 +376,7 @@ export function arena(db) {
         randomUUID(),
         w,
         1 - side,
-        index,
+        kind,
         now,
         until,
       );

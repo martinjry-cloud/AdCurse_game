@@ -41,7 +41,7 @@ func run() error {
 }
 
 func main() {
-	fmt.Println("인연록 2.2 · 로컬 게임을 준비합니다.")
+	fmt.Println("인연록 2.3 · 로컬 게임을 준비합니다.")
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "게임을 시작하지 못했습니다.", err)
 		fmt.Println("Enter 키를 누르면 닫힙니다.")

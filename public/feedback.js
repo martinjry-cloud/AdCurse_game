@@ -3,9 +3,23 @@ const milestones = [
   [10, "붉은 실이 떨린다…"],
   [30, "촛불이 한쪽으로 기운다…"],
   [50, "그림자가 따라오지 않는다."],
-  [100, "검은 기운이 피어오른다…"],
+  [
+    100,
+    [
+      "짚 사이로 먹빛 연기가 샌다.",
+      "나뭇결이 쩍 갈라진다.",
+      "검은 쇠가 달아오른다.",
+    ],
+  ],
   [300, "제단에 어둠이 내려앉는다."],
-  [500, "“오늘도 야근이야?”"],
+  [
+    500,
+    [
+      "“풀려야 할 건 네 기분인데.”",
+      "“나도 결이 있다고.”",
+      "“내가 먼저 열 받겠어.”",
+    ],
+  ],
   [777, "“777번이나? 소원이라도 빌어 봐.”"],
   [1000, "검은 기운이 흘러내린다."],
   [1250, "실타래가 저절로 풀린다…"],
@@ -28,6 +42,18 @@ const materialResponse = [
   { kick: 7, ring: 1.16, hold: 42, rebound: 24, settle: 180 },
   { kick: 4, ring: 1.36, hold: 23, rebound: 41, settle: 140 },
 ];
+
+function hammerResponse(material, depth) {
+  // The shorter the shaft, the less the doll yields and the faster the hammer bounces.
+  const base = materialResponse[material];
+  return {
+    kick: base.kick * (1.08 - 0.33 * depth),
+    hold: base.hold * (1 - 0.26 * depth),
+    settle: base.settle * (1 - 0.15 * depth),
+    rebound: base.rebound + 11 * depth,
+    ring: base.ring * (1 + 0.16 * depth),
+  };
+}
 
 // Contact is at the origin. The handle pivots around the player's grip.
 const hammer = `<svg viewBox="-32 -86 173 140">
@@ -66,7 +92,9 @@ function effect(host, cls, x, y, keyframes, duration, delay = 0) {
   el.style.left = x + "px";
   el.style.top = y + "px";
   host.append(el);
-  const motion = el.animate(keyframes, { duration, delay, fill: "both" });
+  // Backwards fill would expose the chips and glint before contact.
+  if (delay) el.style.opacity = "0";
+  const motion = el.animate(keyframes, { duration, delay, fill: "forwards" });
   motion.onfinish = () => el.remove();
   return el;
 }
@@ -174,11 +202,51 @@ function flicker(hit, strong) {
     );
 }
 
-function wake(hit, threshold) {
+function wake(hit, threshold, material) {
   const figure = hit.querySelector(".figure");
   const scene = hit.parentElement.querySelector(".scene");
   if (threshold === 10 || threshold === 1250) sway(hit, 10);
   if (threshold === 30) flicker(hit, true);
+  if (threshold === 100 || threshold === 500) {
+    // The haze gathers behind the figure. Shed fibres, splinters or sparks
+    // from the edges, keeping the expression and selected nail readable.
+    const layer = hit.parentElement.querySelector(".effects");
+    const wide = threshold === 500;
+    const tint = ["#fbd570", "#ff883e", "#a3daff"][material];
+    react(
+      scene.querySelector(".haze"),
+      "gather",
+      [
+        { scale: "1", translate: "0 0" },
+        { scale: wide ? "1.5" : "1.25", translate: "0 -9%", offset: 0.4 },
+        { scale: "1", translate: "0 0" },
+      ],
+      1450,
+    );
+    react(
+      figure,
+      "edge",
+      [
+        { filter: "drop-shadow(0 0 0 transparent)" },
+        { filter: `drop-shadow(0 0 ${wide ? 14 : 8}px ${tint})`, offset: 0.2 },
+        { filter: "drop-shadow(0 0 0 transparent)" },
+      ],
+      1100,
+    );
+    for (const side of [-1, 1]) {
+      burst(
+        layer,
+        layer.clientWidth * (0.5 + side * (wide ? 0.2 : 0.07)),
+        layer.clientHeight * (wide ? 0.31 : 0.39),
+        material,
+        false,
+        wide ? 9 : 5,
+        0,
+        side,
+      );
+    }
+    if (wide) flicker(hit, true);
+  }
   if (threshold === 50 || threshold === 1500) {
     react(
       figure,
@@ -192,22 +260,24 @@ function wake(hit, threshold) {
       1350,
     );
   }
-  if (threshold === 500 || threshold === 1500) {
+  if ((threshold === 500 || threshold === 1500) && CSS.registerProperty) {
     // Pivot just the rendered head about its neck. Keep the bow stationary.
     const body = figure.querySelector("image");
     const head = body.cloneNode(false);
     head.removeAttribute("id");
     head.setAttribute("clip-path", "url(#playred-head)");
-    head.style.transformBox = "fill-box";
-    head.style.transformOrigin = "50% 34%";
+    head.style.transformBox = "view-box";
+    head.style.transformOrigin = "0px 98px";
+    head.style.transform = "rotate(var(--head-angle, 0deg))";
     body.style.clipPath = "url(#playred-torso)";
     body.after(head);
     const tilt = threshold === 500 ? 7 : -8;
     const motion = react(
-      head,
+      // Inherit the angle so a replaced .details group stays aligned on rapid hits.
+      figure,
       "tilt",
       [0, tilt, tilt, -1, 0].map((a) => ({
-        transform: "rotate(" + a + "deg)",
+        "--head-angle": a + "deg",
       })),
       1550,
     );
@@ -297,7 +367,7 @@ export function strike(hit, index, d, volume, blue, progress, first) {
   const count = previous && now - previous.time < 900 ? previous.count + 1 : 1;
   streaks.set(layer, { count, time: now });
   const accent = first || count % 10 === 0;
-  const response = materialResponse[d.m];
+  const response = blue ? null : hammerResponse(d.m, progress);
   playSound(volume, d.m, progress, blue, false, 0, accent, first);
   if (count >= 3) {
     layer.querySelector(".streak")?.remove();
@@ -325,8 +395,9 @@ export function strike(hit, index, d, volume, blue, progress, first) {
     x = pt.x - box.left,
     y = pt.y - box.top;
   const dir = index % 2 ? -1 : 1;
-  if (blue && (accent || count % 3 === 1))
-    ripple(layer, x, accent ? 1.85 : 1.12);
+  const released = blue && progress >= 1;
+  if (blue && (released || accent || count % 3 === 1))
+    ripple(layer, x, released ? 2.1 : accent ? 1.85 : 1.12);
   if (!blue && (accent || count % 3 === 1)) flicker(hit, false);
   if (accent || count % 4 === 1) sway(hit, accent ? 5 : 2.5);
   layer.querySelector(".tool")?.remove();
@@ -337,11 +408,11 @@ export function strike(hit, index, d, volume, blue, progress, first) {
     y,
     blue
       ? [
-          { opacity: 0, transform: "translate(12%,-12%)" },
+          { opacity: 0, transform: `translate(${12 * dir}%,-12%)` },
           { opacity: 1, transform: "none", offset: contactMs / 330 },
           {
             opacity: 1,
-            transform: "translate(" + 15 * dir + "%,-16%)",
+            transform: `translate(${dir * (9 + 10 * progress)}%,-${10 + 10 * progress}%)`,
             offset: 0.72,
           },
           { opacity: 0, transform: "translate(" + 20 * dir + "%,-20%)" },
@@ -363,7 +434,7 @@ export function strike(hit, index, d, volume, blue, progress, first) {
     dir,
     index,
   );
-  burst(layer, x, y, d.m, blue, accent ? 14 : 5, contactMs, dir);
+  burst(layer, x, y, d.m, blue, released || accent ? 14 : 5, contactMs, dir);
   if (!blue && d.m !== 0) {
     const steel = d.m === 2;
     effect(
@@ -468,6 +539,6 @@ export function confirmed(hit, d, blue, batch, done, volume, judgment) {
     ],
     2000,
   );
-  text.textContent = line;
-  if (!reduced.matches && change) wake(hit, change[0]);
+  text.textContent = Array.isArray(line) ? line[d.m] : line;
+  if (!reduced.matches && change) wake(hit, change[0], d.m);
 }

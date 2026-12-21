@@ -1,6 +1,11 @@
 * {
   box-sizing: border-box;
 }
+@property --head-angle {
+  syntax: "<angle>";
+  inherits: true;
+  initial-value: 0deg;
+}
 :root {
   --red: #aa3326;
   --blue: #14667a;
