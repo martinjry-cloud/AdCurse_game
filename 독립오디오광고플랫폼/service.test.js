@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createServer } from "node:http";
+import { setTimeout as wait } from "node:timers/promises";
 import { randomUUID, createHash, createHmac } from "node:crypto";
 import { once } from "node:events";
 import { makeServer } from "./server.js";
@@ -39,7 +43,9 @@ function fixture(t, config = {}) {
   const now = () => time,
     stamp = () => new Date(time).toISOString();
   const ads = openAds({ keys, now, ...config });
-  t.after(() => ads.db.close());
+  t.after(() => {
+    if (ads.db.isOpen) ads.db.close();
+  });
   const step = (ms) => {
     time += ms;
   };
@@ -509,4 +515,213 @@ test("expiration across midnight releases the original reservation day exactly o
       ["2026-01-12", "RESERVE", 1],
     ],
   );
+});
+
+const retryPath = (id) => "/v1/admin/deliveries/" + id + "/retry";
+test("persistent delivery failure is held, safely retried by admin and never charged twice", async (t) => {
+  const f = fixture(t);
+  const r = f.play(f.accept(f.offer()));
+  const hooks = { [voice]: "mock" };
+  const sent = [];
+  const send = async (url, { body }) => {
+    sent.push(body);
+    return { ok: false, status: 403 };
+  };
+  for (let i = 0; i < 12; i++) {
+    await f.flush(hooks, send);
+    f.step(301000);
+  }
+  await f.flush(hooks, send);
+  assert.equal(sent.length, 12);
+  const data = f.get(admin),
+    id = r.reward_event_id;
+  assert.equal(data.queue[0].id, id);
+  assert.equal(data.queue[0].status, "HELD");
+  assert.equal(data.queue[0].code, "HTTP_403");
+  assert.equal(data.queue[0].attempts, 12);
+  assert.equal(data.queue[0].due, null);
+  assert.equal(data.delivery.held, 1);
+  assert.equal(f.get(voice, sessions + "/" + r.session_id).webhook_status, "HELD");
+  assert.equal(f.get(finance).queue, undefined);
+  assert.equal(f.get(advertiser).delivery, undefined);
+  for (const role of [advertiser, finance, voice])
+    assert.throws(() => f.post(role, retryPath(id)), err(403));
+  const key = randomUUID();
+  const retry = () => f.post(admin, retryPath(id), {}, key);
+  assert.deepEqual(retry(), { queued: true });
+  assert.deepEqual(retry(), { queued: true });
+  assert.throws(() => f.post(admin, retryPath(id)), err(409));
+  const working = async (url, { body }) => {
+    sent.push(body);
+    return { ok: true };
+  };
+  await Promise.all([f.flush(hooks, working), f.flush(hooks, working)]);
+  assert.equal(sent.length, 13);
+  assert.equal(new Set(sent).size, 1);
+  const final = f.get(admin);
+  assert.equal(final.queue.length, 0);
+  assert.equal(final.delivery.delivered, 1);
+  assert.equal(final.delivery.held, 0);
+  assert.equal(final.audit.filter((row) => row.action === "RETRY").length, 1);
+  assert.deepEqual(final.ledger, data.ledger);
+  assert.equal(final.reconciliation.ledger_mismatches, 0);
+  assert.throws(() => f.post(admin, retryPath(id)), err(409));
+});
+
+test("HTTP 410 ends delivery for a deleted account without claiming a successful grant", async (t) => {
+  const f = fixture(t),
+    r = f.play(f.accept(f.offer(curse)));
+  let calls = 0;
+  const flush = () =>
+    f.flush({ [curse]: "mock" }, async () => {
+      calls++;
+      return { ok: false, status: 410 };
+    });
+  await flush();
+  f.step(86400000);
+  await flush();
+  assert.equal(calls, 1);
+  const data = f.get(admin);
+  assert.equal(data.queue.length, 0);
+  assert.equal(data.delivery.delivered, 0);
+  assert.equal(data.delivery.gone, 1);
+  assert.equal(data.delivery.pending, 0);
+  assert.equal(data.audit[0].action, "GONE");
+  assert.equal(data.reconciliation.event_mismatches, 0);
+  assert.equal(f.get(curse, sessions + "/" + r.session_id).webhook_status, "GONE");
+  assert.throws(() => f.post(admin, retryPath(r.reward_event_id)), err(409));
+});
+
+test("a stale worker cannot replace the latest delivery result after lease recovery", async (t) => {
+  const f = fixture(t),
+    r = f.play(f.accept(f.offer()));
+  const hooks = { [voice]: "mock" };
+  let finish;
+  const stale = f.flush(
+    hooks,
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
+  assert.equal(f.get(admin).queue[0].status, "IN_FLIGHT");
+  assert.throws(() => f.post(admin, retryPath(r.reward_event_id)), err(409));
+  f.step(15001);
+  await f.flush(hooks, async () => ({ ok: false, status: 503 }));
+  finish({ ok: true });
+  await stale;
+  const data = f.get(admin);
+  assert.equal(data.delivery.retrying, 1);
+  assert.equal(data.queue[0].code, "HTTP_503");
+  assert.equal(data.queue[0].attempts, 2);
+  assert.equal(data.delivery.delivered, 0);
+  f.post(admin, retryPath(r.reward_event_id));
+  await f.flush(hooks, async () => ({ ok: true }));
+  assert.equal(f.get(admin).delivery.delivered, 1);
+});
+
+test("reconciliation checks both free completions and reserved balances, without mutating the ledger", async (t) => {
+  const f = fixture(t);
+  const r = f.play(f.accept(f.offer()));
+  f.action(f.accept(f.offer()), "cancel");
+  const waiting = f.accept(f.offer());
+  assert.deepEqual(
+    { ...f.get(admin).reconciliation },
+    { verified: 1, booked: 1, ledger_mismatches: 0, event_mismatches: 0 },
+  );
+  // Simulate an inconsistent restore without bypassing append-only ledger constraints.
+  f.db.prepare("UPDATE sessions SET unit=1 WHERE id=?").run(waiting.session_id);
+  f.db.prepare("UPDATE outbox SET app=? WHERE session=?").run(curse, r.session_id);
+  const data = f.get(finance);
+  assert.equal(data.reconciliation.ledger_mismatches, 1);
+  assert.equal(data.reconciliation.event_mismatches, 1);
+  assert.equal(data.ledger.length, 5);
+  let sent = false;
+  await f.flush({ [curse]: "mock" }, async () => {
+    sent = true;
+    return { ok: true };
+  });
+  assert.equal(sent, false);
+  assert.equal(f.get(admin).queue[0].code, "DATA_MISMATCH");
+  assert.throws(() => f.post(admin, retryPath(r.reward_event_id)), err(409));
+});
+
+test(
+  "restart from a v1 database resumes pending work, preserves bytes and skips delivered rows",
+  { timeout: 10000 },
+  async (t) => {
+    const dir = mkdtempSync(join(tmpdir(), "suara-restart-"));
+    const file = join(dir, "v1.sqlite");
+    const f = fixture(t, { file });
+    f.play(f.accept(f.offer()));
+    await f.flush({ [voice]: "mock" }, async () => ({ ok: true }));
+    const pending = f.play(f.accept(f.offer()));
+    const original = f.db.prepare("SELECT * FROM outbox WHERE delivered IS NULL").get();
+    const ledger = f.get(admin).ledger;
+    // Only the isolated test fixture is converted to the schema before recovery metadata.
+    f.db.exec(`DROP TRIGGER acknowledge_reward; DROP TRIGGER queue_reward;
+    DROP TABLE delivery_state; DROP INDEX receipt_expiry;
+    UPDATE outbox SET attempts=7,due=0 WHERE delivered IS NULL;
+    PRAGMA user_version=1;`);
+    f.db.close();
+    const calls = [];
+    const receiver = createServer(async (req, res) => {
+      const body = [];
+      for await (const chunk of req) body.push(chunk);
+      calls.push({ body: Buffer.concat(body).toString(), event: req.headers["x-ad-event-id"] });
+      res.writeHead(204).end();
+    }).listen(0, "127.0.0.1");
+    await once(receiver, "listening");
+    const server = makeServer({
+      ADS_DB: file,
+      VOICE_AD_KEY: keys[voice],
+      VOICE_WEBHOOK: "http://127.0.0.1:" + receiver.address().port + "/rewards",
+    }).listen(0, "127.0.0.1");
+    t.after(async () => {
+      await Promise.all([receiver, server].map((s) => new Promise((resolve) => s.close(resolve))));
+      rmSync(dir, { recursive: true, force: true });
+    });
+    await once(server, "listening");
+    const api = "http://127.0.0.1:" + server.address().port + sessions + "/" + pending.session_id;
+    let status;
+    for (let i = 0; i < 50; i++) {
+      const response = await fetch(api, { headers: { authorization: "Bearer " + keys[voice] } });
+      status = (await response.json()).webhook_status;
+      if (status === "DELIVERED") break;
+      await wait(75);
+    }
+    assert.equal(status, "DELIVERED");
+    assert.deepEqual(calls, [{ body: original.body, event: original.id }]);
+    const restored = openAds({ file, keys });
+    try {
+      assert.equal(restored.db.prepare("PRAGMA user_version").get().user_version, 2);
+      assert.equal(
+        restored.db.prepare("SELECT attempts FROM outbox WHERE id=?").get(original.id).attempts,
+        8,
+      );
+      assert.deepEqual(restored.request(admin, "GET", overview).ledger, ledger);
+      assert.equal(restored.request(admin, "GET", overview).delivery.delivered, 2);
+    } finally {
+      restored.db.close();
+    }
+  },
+);
+
+test("admin queue pagination and retry do not expose payloads, subjects, sessions or URLs", async (t) => {
+  const f = fixture(t);
+  for (let i = 0; i < 26; i++) f.play(f.accept(f.offer(voice, { scope_subject: "subject-" + i })));
+  await f.flush({});
+  const front = f.get(admin),
+    back = f.request(admin, "GET", overview, { offset: 25 });
+  assert.equal(front.queue.length, 25);
+  assert.equal(back.queue.length, 1);
+  assert.equal(new Set([...front.queue, ...back.queue].map((row) => row.id)).size, 26);
+  assert.equal(front.queue[0].code, "NOT_CONFIGURED");
+  assert.equal(front.delivery.retrying, 16);
+  assert.equal(front.delivery.pending, 26);
+  for (const row of front.queue)
+    for (const field of ["body", "subject", "session", "url", "offer"])
+      assert.equal(row[field], undefined);
+  assert.throws(() => f.request(admin, "GET", overview, { offset: -1 }), err(400));
+  assert.equal(f.request(admin, "GET", overview, { offset: 50 }).offset, 0);
 });

@@ -9,6 +9,7 @@
     "start": "node 저주정화게임/server.js",
     "local": "node 저주정화게임/local.js",
     "test": "node --test",
-    "demo": "node demo.js"
+    "demo": "node demo.js",
+    "beta": "node demo.js --beta"
   }
 }

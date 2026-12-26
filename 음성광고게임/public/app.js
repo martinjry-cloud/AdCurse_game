@@ -1,6 +1,6 @@
 import { scene, icon } from "./art.js";
 import { canListen, speak, stop, listen, command } from "./voice.js";
-import { playAd } from "./ads.js";
+import { playAd, quizPath } from "./ads.js";
 
 const app = document.getElementById("app"),
   modal = document.getElementById("modal");
@@ -29,19 +29,44 @@ let profile = {},
   sound = true,
   generation = 0,
   notice = "",
+  retryAction = null,
   cancelAd = null,
   paused = false;
 const path = (op) => "/v1/game-sessions/" + round.id + "/" + op;
 async function post(url, data = {}, keepalive = false) {
-  const response = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-    keepalive,
-    signal: AbortSignal.timeout(9000),
-  });
-  const json = await response.json();
-  if (!response.ok) throw Error(json.error);
+  // Only replay gameplay writes covered by the game server's action ledger.
+  // Invitations, ad consent, microphone access and deletion are never replayed.
+  const safe = data.id && !data.event;
+  const body = JSON.stringify(data);
+  let json;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetch(quizPath(url), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body,
+        keepalive,
+        signal: AbortSignal.timeout(safe ? 4500 : 9000),
+      });
+      if (!response.ok && response.status < 500) {
+        const error = await response.json().catch(() => ({}));
+        throw Object.assign(Error(error.error || "Permintaan gagal."), {
+          status: response.status,
+        });
+      }
+      if (!response.ok) throw Error();
+      json = await response.json();
+      break;
+    } catch (error) {
+      if (error.status) throw error;
+      if (!safe || attempt || document.hidden)
+        throw Object.assign(Error("Periksa koneksi ke server game."), {
+          offline: true,
+        });
+      status("Menyambung kembali…");
+      await wait(450);
+    }
+  }
   const { round, profile, audio, feedback } = json;
   const invalid = () => {
     throw Error("Data tidak valid.");
@@ -50,7 +75,7 @@ async function post(url, data = {}, keepalive = false) {
     invalid();
   if (
     round &&
-    (![round.turn, round.score, round.seconds ?? 0].every(
+    (![round.turn, round.total, round.score, round.seconds ?? 0].every(
       Number.isSafeInteger,
     ) ||
       !Array.isArray(round.marks) ||
@@ -162,7 +187,11 @@ function content() {
 function render() {
   app.className =
     stage + (stage === "feedback" && feedback.correct ? " correct" : "");
-  app.innerHTML = `<header><div class="brand"><i>${icon("logo")}</i>Kuis Kicau</div><nav>
+  const brand = `<i>${icon("logo")}</i>Kuis Kicau`;
+  const heading = location.pathname.startsWith("/quiz/")
+    ? `<a href="/" class="brand" title="Pilih permainan" aria-label="Kembali ke pilihan permainan">${brand}</a>`
+    : `<div class="brand">${brand}</div>`;
+  app.innerHTML = `<header>${heading}<nav>
     ${stage === "playing" ? "" : small("sound", sound ? "Matikan suara" : "Aktifkan suara", sound ? "sound" : "muted") + small("info", "Cara bermain", "info")}
     ${["question", "feedback"].includes(stage) ? small("pause", "Jeda", "pause") : ""}</nav></header>
     <main><div class="illustration">${scene}</div><section><div id="notice" role="status">${escape(notice)}</div>${content()}</section></main>
@@ -177,7 +206,7 @@ function dialog(title, body) {
 function pauseDialog() {
   dialog(
     "Dijeda",
-    `<p>Suara dan mikrofon berhenti.</p><div class="actions">${btn("resume", "Lanjutkan", "play", "gold")}${btn("exit", "Akhiri ronde")}</div>`,
+    `<p>${stage === "question" ? `Soal ${round.turn} dari ${round.total} · Skor ${round.score}<br>` : ""}Suara dan mikrofon berhenti.</p><div class="actions">${btn("resume", "Lanjutkan", "play", "gold")}${btn("exit", "Akhiri ronde")}</div>`,
   );
 }
 function status(message) {
@@ -190,13 +219,13 @@ function interrupted() {
     cancelAd();
     return;
   }
-  if (stage === "playing" || (stage === "offer" && busy)) {
+  // Invalidate any pending offer prompt. An interruption can never stand in
+  // for consent. Resume is explicit, with touch-only confirmation on offers.
+  if (stage === "offer") voice = false;
+  if (busy || voice || ["question", "feedback", "offer"].includes(stage)) {
     paused = true;
-    return;
-  }
-  if (voice || ["question", "feedback", "offer"].includes(stage)) {
-    paused = true;
-    if (!modal.open) pauseDialog();
+    if (busy) status("Menjeda…");
+    else if (!modal.open) pauseDialog();
   }
 }
 window.pauseSuara = interrupted;
@@ -206,7 +235,9 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("pagehide", interrupted);
 modal.addEventListener("cancel", (e) => {
   e.preventDefault();
-  if (!paused) act("close");
+  if (modal.querySelector('[data-a="reload"]')) return;
+  if (paused) pauseDialog();
+  else act("close");
 });
 function narration() {
   if (stage === "home")
@@ -319,8 +350,21 @@ async function adEvent(event, data = {}, method = "SCREEN") {
       ...data,
     },
     event === "CANCEL",
-  );
+  ).catch((error) => {
+    // The server may already have accepted COMPLETE. A lost response is
+    // ambiguous: only a status query or signed callback can resolve it.
+    if (event !== "COMPLETE" || !error.offline) throw error;
+    return { audio: { ...audio, status: "PENDING" }, profile };
+  });
   if (current !== round?.id) return;
+  if (
+    event === "STATUS" &&
+    ["PLAYING", "RESERVED"].includes(response.audio?.status)
+  ) {
+    // A previous COMPLETE never reached the server. Stop the abandoned
+    // playback instead of restarting audio or inventing a completion.
+    return adEvent("CANCEL");
+  }
   if (
     ["START", "PROGRESS"].includes(event) &&
     response.audio?.status !== "PLAYING"
@@ -336,7 +380,7 @@ async function adEvent(event, data = {}, method = "SCREEN") {
   }
   return response.audio;
 }
-async function verify() {
+async function verify(announce = true) {
   const id = generation;
   for (let i = 0; i < 5 && audio?.status === "PENDING"; i++) {
     await wait(1400);
@@ -344,14 +388,21 @@ async function verify() {
     try {
       await adEvent("STATUS");
     } catch {
-      return;
+      if (generation !== id) return;
+      status("Belum terhubung. Bonus bisa diperiksa lagi.");
+      continue;
     }
     if (generation !== id) return;
     render();
-    if (audio.status === "REWARDED") narrate();
+    if (announce && audio.status === "REWARDED") narrate();
   }
 }
-async function act(action, method = "SCREEN") {
+async function act(action, method = "SCREEN", requestId = uuid()) {
+  if (action === "retry") {
+    if (!retryAction || busy) return;
+    const saved = retryAction;
+    return act(saved.action, saved.method, saved.requestId);
+  }
   if (action === "cancel") {
     cancelAd?.();
     return;
@@ -360,9 +411,19 @@ async function act(action, method = "SCREEN") {
     interrupted();
     return;
   }
-  if (busy || stage === "playing") return;
+  if (busy || stage === "playing" || document.hidden) return;
+  if (
+    paused &&
+    !["resume", "exit", "reload", "close"].includes(action) &&
+    !retryAction
+  ) {
+    pauseDialog();
+    return;
+  }
   halt();
   busy = true;
+  retryAction = null;
+  const working = setTimeout(() => status("Menyambung ke server…"), 650);
   notice = "";
   if (modal.open) modal.close();
   try {
@@ -379,6 +440,9 @@ async function act(action, method = "SCREEN") {
         );
       case "erase":
         await post("/v1/me/deletion-request", { confirm: true });
+        round = audio = feedback = null;
+        paused = false;
+        stage = "home";
         app.innerHTML =
           "<main><section><h2>Data dihapus</h2>" +
           btn("reload", "Mulai sesi baru", "play", "gold") +
@@ -410,7 +474,7 @@ async function act(action, method = "SCREEN") {
       case "exit":
         if (stage === "offer") await adEvent("DECLINE");
         if (round?.status === "IN_PROGRESS")
-          await post(path("finish"), { id: uuid(), exit: true });
+          await post(path("finish"), { id: requestId, exit: true });
       // fall through
       case "home":
         paused = voice = false;
@@ -428,7 +492,7 @@ async function act(action, method = "SCREEN") {
       case "bonus":
         set(
           await post("/v1/game-sessions", {
-            id: uuid(),
+            id: requestId,
             bonus: action === "bonus",
           }),
         );
@@ -438,7 +502,7 @@ async function act(action, method = "SCREEN") {
       case "skip":
         set(
           await post(path("turns"), {
-            id: uuid(),
+            id: requestId,
             turn: round.turn,
             answer: { yes: "BENAR", no: "SALAH", skip: "SKIP" }[action],
             method,
@@ -450,7 +514,7 @@ async function act(action, method = "SCREEN") {
         stage = round.status === "RESULT" ? "result" : "question";
         break;
       case "report":
-        await post(path("report"), { id: uuid(), turn: feedback.turn });
+        await post(path("report"), { id: requestId, turn: feedback.turn });
         notice = "Terima kasih. Soal dilaporkan.";
         render();
         return;
@@ -474,7 +538,8 @@ async function act(action, method = "SCREEN") {
           await adEvent("CANCEL");
           stage = "result";
           paused = false;
-          break;
+          render();
+          return;
         }
         stage = "playing";
         render();
@@ -488,7 +553,11 @@ async function act(action, method = "SCREEN") {
             cancelAd = null;
             stage = "result";
             paused = false;
-            if (end === "CANCELLED") audio = { status: "CANCELLED" };
+            if (
+              end === "CANCELLED" &&
+              !["PENDING", "REWARDED"].includes(audio?.status)
+            )
+              audio = { status: "CANCELLED" };
             render();
             if (end === "COMPLETE") {
               if (audio.status === "PENDING") {
@@ -504,8 +573,7 @@ async function act(action, method = "SCREEN") {
         await adEvent("STATUS");
         break;
       case "reload":
-        location.reload();
-        return;
+        return await connect();
       default:
         return;
     }
@@ -513,27 +581,56 @@ async function act(action, method = "SCREEN") {
     narrate();
   } catch (err) {
     voice = false;
+    if (
+      err.offline &&
+      (["start", "bonus", "yes", "no", "skip", "report"].includes(action) ||
+        (action === "exit" && round?.status === "IN_PROGRESS"))
+    ) {
+      retryAction = { action, method, requestId };
+    }
     dialog(
-      "Coba lagi",
-      `<p>${escape(err.message)}</p>${btn("reload", "Muat ulang", "replay", "gold")}`,
+      err.offline ? "Koneksi terputus" : "Coba lagi",
+      `<p>${escape(err.message)}</p><div class="actions">${retryAction ? btn("retry", "Kirim ulang", "replay", "gold") : ""}${btn("reload", "Muat ulang", "replay", retryAction ? "plain" : "gold")}</div>`,
     );
   } finally {
+    clearTimeout(working);
     busy = false;
   }
 }
+// A finger touches down before the browser dispatches click. Stop a pending
+// recognizer immediately so its final callback cannot override that answer.
+document.addEventListener("pointerdown", (event) => {
+  if (
+    voice &&
+    !busy &&
+    stage !== "playing" &&
+    event.target.closest("[data-a]")
+  ) {
+    halt();
+    status("");
+  }
+});
 document.addEventListener("click", (event) => {
   const target = event.target.closest("[data-a]");
-  if (target) act(target.dataset.a);
+  if (target && target.isConnected && (!modal.open || modal.contains(target)))
+    act(target.dataset.a);
 });
-try {
-  set(await post("/v1/auth/session"));
-  if (stage === "question") paused = true;
-  if (["RESERVED", "PLAYING"].includes(audio?.status)) await adEvent("CANCEL");
-  render();
-  if (audio?.status === "PENDING") verify();
-} catch {
-  dialog(
-    "Koneksi terputus",
-    `<p>${window.Suara ? "Sambungkan USB ke PC, jalankan server, dan periksa adb reverse." : "Periksa koneksi ke server game."}</p>${btn("reload", "Coba lagi", "replay", "gold")}`,
-  );
+async function connect() {
+  halt();
+  voice = paused = false;
+  try {
+    set(await post("/v1/auth/session"));
+    // Opening the page must not activate a microphone, narration or playback.
+    paused = stage === "question";
+    if (["RESERVED", "PLAYING"].includes(audio?.status))
+      await adEvent("CANCEL");
+    render();
+    if (audio?.status === "PENDING") verify(false);
+  } catch {
+    dialog(
+      "Koneksi terputus",
+      `<p>${window.Suara ? "Sambungkan USB ke PC, jalankan server, dan periksa adb reverse." : "Periksa koneksi ke server game."}</p><div class="actions">${btn("reload", "Coba lagi", "replay", "gold")}${location.pathname.startsWith("/quiz/") ? '<a href="/">Kembali ke pilihan permainan</a>' : ""}</div>`,
+    );
+  }
 }
+await connect();

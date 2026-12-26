@@ -123,10 +123,10 @@ export function makeServer(env) {
       check(user, "UNAUTHENTICATED", 401);
       const preview = /^\/v1\/admin\/campaigns\/([\w-]+)\/audio$/.exec(path);
       if (get && preview) return audio(ads.preview(user, preview[1]));
-      const b = get ? {} : await payload(req, path);
+      const b = get ? { offset: Number(url.searchParams.get("offset")) } : await payload(req, path);
       const result = ads.request(user, req.method, path, b, req.headers["idempotency-key"]);
       json(res, result);
-      if (!get && result.state === "VERIFIED") flush();
+      if (!get && (result.state === "VERIFIED" || result.queued)) flush();
     } catch (e) {
       const status = Number.isInteger(e.status) ? e.status : 503;
       const code = status === 503 ? "TEMPORARY_UNAVAILABLE" : e.message;

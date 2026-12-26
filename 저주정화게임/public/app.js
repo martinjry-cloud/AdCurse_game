@@ -48,6 +48,37 @@ const uuid = () =>
   Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) =>
     x.toString(16).padStart(8, "0"),
   ).join("");
+// Private modes and full devices may deny browser storage. The game and
+// audio controls must remain usable even when preferences cannot persist.
+function preference(name) {
+  try {
+    return localStorage.getItem(name);
+  } catch {
+    return null;
+  }
+}
+function savePreference(name, value) {
+  try {
+    localStorage.setItem(name, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+function volume(name, fallback) {
+  const value = Number(preference(name) ?? fallback);
+  return Number.isFinite(value) && value >= 0 && value <= 1 ? value : fallback;
+}
+function clearNotes(key) {
+  try {
+    Object.keys(localStorage)
+      .filter((x) => x.startsWith(key))
+      .forEach((x) => localStorage.removeItem(x));
+    return true;
+  } catch {
+    return false;
+  }
+}
 let s,
   r,
   page = "home",
@@ -57,22 +88,32 @@ let s,
   pending = 0,
   busy = false,
   toastTimer,
-  effects = Number(localStorage.volume ?? 0.35),
-  backing = Number(localStorage.backing ?? (effects ? 0.25 : 0)),
-  muted = localStorage.muted === "true";
+  effects = volume("volume", 0.35),
+  backing = volume("backing", effects ? 0.25 : 0),
+  muted = preference("muted") === "true";
 const effectsLevel = () => (muted ? 0 : effects);
 function applyAudio() {
-  localStorage.volume = effects;
-  localStorage.backing = backing;
-  localStorage.muted = muted;
+  savePreference("volume", effects);
+  savePreference("backing", backing);
+  savePreference("muted", muted);
   setEffectsVolume(effectsLevel());
   soundtrack();
   bar();
 }
 const current = () => (page === "blue" ? s.copy : s.dolls[selected]);
 const prefix = () => "note-" + s.local + "-";
-const notes = (d) =>
-  JSON.parse(localStorage.getItem(prefix() + d.id) || '["",""]');
+function notes(d) {
+  try {
+    const saved = JSON.parse(preference(prefix() + d.id));
+    if (
+      Array.isArray(saved) &&
+      saved.length === 2 &&
+      saved.every((v) => typeof v === "string")
+    )
+      return saved;
+  } catch {}
+  return ["", ""];
+}
 const tags = (d) => d.tags.map((x, i) => "#" + r.tags[i][x]).join(" ");
 const hits = (d) => d.n.reduce((a, n) => a + n.h, 0);
 const verdict = (x) =>
@@ -167,12 +208,17 @@ async function api(op, data = {}) {
   return id;
 }
 function gate() {
+  if (s?.privateBeta) {
+    portrait = null;
+    location.replace("/");
+    return;
+  }
   for (const item of s?.rentals?.active || [])
     document.body.classList.remove("rental-" + item);
   portrait = null;
   if (modal.open) modal.close();
   s = null;
-  times = [];
+  queued = null;
   music(false, 0);
   pending = 0;
   selected = 0;
@@ -207,10 +253,10 @@ function gate() {
     button.disabled = true;
     try {
       await api("login", { code: $("#code").value });
-      await api("state");
-      render();
+      await enter();
     } catch (err) {
       if ($("#warning")) $("#warning").textContent = err.message;
+      else disconnected();
     } finally {
       button.disabled = false;
     }
@@ -218,8 +264,11 @@ function gate() {
 }
 
 function bar() {
+  const selector = s.privateBeta
+    ? `<a class="market" href="/">${txt("게임 선택")}</a>`
+    : switcher;
   $("#bar").innerHTML =
-    `<button class="brand" data-a="home">${icon("logo")}${brand}</button><nav>${["home", "results", "board", "rank", "items"].map((x, i) => `<button data-a="${x}" class="${page === x || (!i && ["red", "blue"].includes(page)) ? "on" : ""}">${[txt("의식의 뜰"), txt("주간 결산"), txt("게시판"), txt("순위"), txt("도구함")][i]}</button>`).join("")}</nav><div class="tools">${page === "home" ? switcher : ""}<button data-a="sound" aria-label="${txt("소리 전환")}">${icon(!muted && (effects || backing) ? "sound" : "mute")}</button><button data-a="settings" aria-label="${txt("설정")}">${icon("settings")}</button></div>`;
+    `<button class="brand" data-a="home">${icon("logo")}${brand}</button><nav>${["home", "results", "board", "rank", "items"].map((x, i) => `<button data-a="${x}" class="${page === x || (!i && ["red", "blue"].includes(page)) ? "on" : ""}">${[txt("의식의 뜰"), txt("주간 결산"), txt("게시판"), txt("순위"), txt("도구함")][i]}</button>`).join("")}</nav><div class="tools">${page === "home" ? selector : ""}<button data-a="sound" aria-label="${txt("소리 전환")}">${icon(!muted && (effects || backing) ? "sound" : "mute")}</button><button data-a="settings" aria-label="${txt("설정")}">${icon("settings")}</button></div>`;
 }
 function timer() {
   const t = $("#time");
@@ -513,9 +562,7 @@ function bulletin() {
      .join("") || txt("아직 게시글이 없습니다.")
  }</section>`;
 }
-let times = [],
-  mission,
-  span = "week",
+let span = "week",
   filter = "total",
   polling = false;
 function soundtrack() {
@@ -800,7 +847,7 @@ function render() {
   if (idMode) {
     document.body.classList.toggle(
       "theme-light",
-      localStorage.idTheme === "light",
+      preference("idTheme") === "light",
     );
     if (s.solo)
       $("footer").textContent =
@@ -907,7 +954,95 @@ setInterval(async () => {
   }
 }, 15000);
 let inFlight = 0,
-  completedAt = -Infinity;
+  completedAt = -Infinity,
+  sent = null,
+  queued = null;
+
+// One submitted batch and one waiting batch per tab. Retrying the same IDs
+// is safe even if pagehide delivered the first request but lost its response.
+// Never serialize a player snapshot, photo, private note or invitation code.
+const pendingKey = "inyeon-pending-" + locale;
+function checkpoint(batches = [sent, queued].filter(Boolean)) {
+  try {
+    if (!batches.length) sessionStorage.removeItem(pendingKey);
+    else
+      sessionStorage.setItem(
+        pendingKey,
+        JSON.stringify({ account: s.local, w: s.w, batches }),
+      );
+  } catch {}
+}
+async function enter() {
+  await api("state");
+  let saved;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(pendingKey));
+  } catch {}
+  if (
+    saved?.account !== s.local ||
+    saved.w !== s.w ||
+    !Array.isArray(saved.batches) ||
+    saved.batches.length > 2
+  ) {
+    checkpoint([]);
+    return render();
+  }
+  busy = true;
+  main.innerHTML =
+    '<section class="panel" id="grade">' +
+    txt("기록을 확인하고 있습니다.") +
+    "</section>";
+  let failed = false;
+  try {
+    while (saved.batches.length) {
+      const { op, id, doll, index, times, mission } =
+        saved.batches.shift() || {};
+      const d =
+        op === "pull"
+          ? s.copy
+          : op === "hit"
+            ? s.dolls.find((item) => item.id === doll)
+            : null;
+      if (
+        d &&
+        d.id === doll &&
+        Number.isInteger(index) &&
+        d.n[index] &&
+        (op !== "pull" || d.n[index].left > 0) &&
+        typeof id === "string" &&
+        /^[a-f0-9]{32}$/.test(id) &&
+        Array.isArray(times) &&
+        times.length > 0 &&
+        times.length <= r.batch &&
+        times.every(Number.isSafeInteger)
+      ) {
+        try {
+          await api(op, {
+            id,
+            doll,
+            index,
+            times,
+            count: times.length,
+            mission: typeof mission === "string" ? mission : undefined,
+          });
+          recentBatches.push({ at: performance.now(), count: times.length });
+        } catch (e) {
+          if (!s) throw e;
+          failed = true;
+        }
+      }
+      checkpoint(saved.batches);
+    }
+    await api("state");
+    render();
+    toast(
+      failed ? txt("기록을 확인해 주세요") : txt("연결 복구 · 기록 확인 완료"),
+    );
+  } finally {
+    busy = false;
+    reconnecting = false;
+  }
+}
 function displayPending() {
   const d = current(),
     n = d.n[nail];
@@ -951,18 +1086,14 @@ async function sendBatch() {
   const count = pending;
   pending = 0;
   try {
-    await api(page === "blue" ? "pull" : "hit", {
-      count,
-      times: times.splice(0),
-      mission,
-      doll: current().id,
-      index: nail,
-    });
+    sent = queued;
+    queued = null;
+    await api(sent.op, { ...sent, count });
     recentBatches.push({ at: performance.now(), count });
     if (page === "blue" && !current().n[nail]?.left) {
       nail = current().n.findIndex((x) => x.left);
       pending = 0;
-      times = [];
+      queued = null;
     }
     inFlight = 0;
     // A new participant gets the early reactions, without resetting the game.
@@ -996,9 +1127,26 @@ async function sendBatch() {
     toast(e.message);
     if (s && $(".hit")) {
       $("#grade").textContent = txt("기록을 확인해 주세요");
-      updatePlay();
+      if (page === "blue") {
+        // Another tab may have finished this copy. Never redirect queued
+        // withdrawals to a newly selected nail or to the next copy.
+        reconnecting = true;
+        queued = null;
+        pending = 0;
+        try {
+          await api("state");
+          if (page === "blue") {
+            nail = s.copy?.n.findIndex((x) => x.left) ?? 0;
+          }
+          render();
+          return;
+        } catch {}
+      }
+      if (s && $(".hit")) updatePlay();
     }
   } finally {
+    sent = null;
+    checkpoint();
     reconnecting = false;
     inFlight = 0;
   }
@@ -1067,7 +1215,15 @@ document.addEventListener("click", async (e) => {
       r.rate
     )
       return;
-    if (!pending) mission = s.battles[+blue]?.id;
+    if (!pending)
+      queued = {
+        op: blue ? "pull" : "hit",
+        id: uuid(),
+        doll: d.id,
+        index: nail,
+        times: [],
+        mission: s.battles[+blue]?.id,
+      };
     const now = clock();
     const stamp =
       e.detail &&
@@ -1076,7 +1232,8 @@ document.addEventListener("click", async (e) => {
       now - down.time < 400
         ? down.time
         : now;
-    times.push(stamp);
+    queued.times.push(stamp);
+    checkpoint();
     const marker = $(".tap-mark");
     const delta = stamp - Math.round(stamp / 1000) * 1000;
     marker.style.left = 25 - delta / 40 + "%";
@@ -1255,13 +1412,15 @@ document.addEventListener("click", async (e) => {
         return edit();
       case "save":
         await api("tags", { doll: current().id, tags: choices() });
-        localStorage.setItem(
+        const saved = savePreference(
           prefix() + current().id,
           JSON.stringify(
             [...modal.querySelectorAll("input")].map((x) => x.value),
           ),
         );
         modal.close();
+        if (!saved)
+          toast(txt("태그만 저장됐어요. 브라우저의 메모 저장이 차단됐습니다."));
         break;
       case "post":
         await api(a, { side: board, body: $("#message").value });
@@ -1286,7 +1445,7 @@ document.addEventListener("click", async (e) => {
           `<div class="levels">
           <label>${txt("효과음")} <input type="range" name="effects" min="0" max="1" step=".05" value="${effects}"><output>${Math.round(effects * 100)}%</output></label>
           <label>${txt("배경음악")} <input type="range" name="music" min="0" max="1" step=".05" value="${backing}"><output>${Math.round(backing * 100)}%</output></label>
-          </div><p>${txt("인형 확률")} · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>${txt("못 확률")} · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>${idMode ? `Maks. ${r.rate} ketukan/detik · Reset pukul 00.00 WIB` : `초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신`}</p>${idMode ? `<label class="wrap">Suasana <select id="theme"><option value="night">Malam</option><option value="light" ${localStorage.idTheme === "light" ? "selected" : ""}>Siang</option></select></label><label class="wrap">Zona waktu <select id="tz">${["WIB", "WITA", "WIT"].map((x) => `<option ${x === localStorage.idZone ? "selected" : ""}>${x}</option>`).join("")}</select></label><p id="resetTime"></p>` : ""}<p>${s.solo ? txt("로컬 모드 · 이 컴퓨터에 게임 기록이 자동 저장됩니다. 메모는 지금 사용 중인 브라우저에 저장됩니다.") : txt("입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다.")}</p>` +
+          </div><p>${txt("인형 확률")} · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>${txt("못 확률")} · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>${idMode ? `Maks. ${r.rate} ketukan/detik · Reset pukul 00.00 WIB` : `초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신`}</p>${idMode ? `<label class="wrap">Suasana <select id="theme"><option value="night">Malam</option><option value="light" ${preference("idTheme") === "light" ? "selected" : ""}>Siang</option></select></label><label class="wrap">Zona waktu <select id="tz">${["WIB", "WITA", "WIT"].map((x) => `<option ${x === preference("idZone") ? "selected" : ""}>${x}</option>`).join("")}</select></label><p id="resetTime"></p>` : ""}<p>${s.solo ? txt("로컬 모드 · 이 컴퓨터에 게임 기록이 자동 저장됩니다. 메모는 지금 사용 중인 브라우저에 저장됩니다.") : txt("입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다.")}</p>` +
             (portrait
               ? '<div class="wrap">' +
                 btn("portrait-remove", "이 탭의 얼굴 지우기", "red") +
@@ -1297,17 +1456,21 @@ document.addEventListener("click", async (e) => {
             (s.solo ? "" : btn("logout", txt("로그아웃"))) +
             btn(
               "eraseAsk",
-              s.solo ? txt("내 로컬 기록 삭제") : txt("참여 종료 · 기록 삭제"),
+              s.privateBeta
+                ? txt("이 게임 기록 삭제")
+                : s.solo
+                  ? txt("내 로컬 기록 삭제")
+                  : txt("참여 종료 · 기록 삭제"),
               "red",
             ) +
             "</div>",
         );
         if (idMode) {
           $("#theme").onchange = () => {
-            localStorage.idTheme = $("#theme").value;
+            savePreference("idTheme", $("#theme").value);
             document.body.classList.toggle(
               "theme-light",
-              localStorage.idTheme === "light",
+              preference("idTheme") === "light",
             );
           };
           const refreshZone = () => {
@@ -1319,7 +1482,7 @@ document.addEventListener("click", async (e) => {
               zone.value;
           };
           $("#tz").onchange = () => {
-            localStorage.idZone = $("#tz").value;
+            savePreference("idZone", $("#tz").value);
             refreshZone();
           };
           refreshZone();
@@ -1337,11 +1500,12 @@ document.addEventListener("click", async (e) => {
           };
         return;
       case "clear":
-        Object.keys(localStorage)
-          .filter((x) => x.startsWith(prefix()))
-          .forEach((x) => localStorage.removeItem(x));
         modal.close();
-        toast(txt("메모를 삭제했습니다"));
+        toast(
+          clearNotes(prefix())
+            ? txt("메모를 삭제했습니다")
+            : txt("브라우저에서 메모 삭제를 차단했습니다."),
+        );
         break;
       case "logout":
         if (portrait) forgetPortrait();
@@ -1350,19 +1514,29 @@ document.addEventListener("click", async (e) => {
         return;
       case "eraseAsk":
         show(
-          s.solo
-            ? txt("내 로컬 기록을 삭제할까요?")
-            : txt("참여를 종료할까요?"),
-          (s.solo
-            ? txt(
-                "<p>이 컴퓨터에 저장한 개인 진행 기록, 게시글과 이 브라우저의 내 메모가 삭제됩니다. 진영 점수 합계는 유지됩니다. 복구할 수 없습니다.</p>",
-              )
-            : txt(
-                "<p>초대 코드가 폐기되고 서버의 내 진행 기록, 게시글, 이 브라우저의 내 메모가 삭제됩니다. 복구할 수 없습니다.</p><p>합산 점수와 이미 만들어진 익명 복제본은 유지됩니다. 다른 기기의 메모는 해당 기기에서 먼저 삭제해 주세요.</p>",
-              )) +
+          s.privateBeta
+            ? txt("이 게임 기록을 삭제할까요?")
+            : s.solo
+              ? txt("내 로컬 기록을 삭제할까요?")
+              : txt("참여를 종료할까요?"),
+          (s.privateBeta
+            ? "<p>" +
+              txt(
+                "현재 게임판의 진행 기록과 게시글, 이 브라우저의 내 메모가 삭제됩니다. 초대 코드와 다른 게임 기록은 유지됩니다. 삭제한 기록은 복구할 수 없습니다.",
+              ) +
+              "</p>"
+            : s.solo
+              ? txt(
+                  "<p>이 컴퓨터에 저장한 개인 진행 기록, 게시글과 이 브라우저의 내 메모가 삭제됩니다. 진영 점수 합계는 유지됩니다. 복구할 수 없습니다.</p>",
+                )
+              : txt(
+                  "<p>초대 코드가 폐기되고 서버의 내 진행 기록, 게시글, 이 브라우저의 내 메모가 삭제됩니다. 복구할 수 없습니다.</p><p>합산 점수와 이미 만들어진 익명 복제본은 유지됩니다. 다른 기기의 메모는 해당 기기에서 먼저 삭제해 주세요.</p>",
+                )) +
             btn(
               "erase",
-              s.solo ? txt("삭제하고 다시 시작") : txt("삭제하고 나가기"),
+              s.solo || s.privateBeta
+                ? txt("삭제하고 다시 시작")
+                : txt("삭제하고 나가기"),
               "red",
             ),
         );
@@ -1371,9 +1545,8 @@ document.addEventListener("click", async (e) => {
         const key = prefix();
         if (portrait) forgetPortrait();
         await api("erase");
-        Object.keys(localStorage)
-          .filter((x) => x.startsWith(key))
-          .forEach((x) => localStorage.removeItem(x));
+        if (!clearNotes(key))
+          window.alert(txt("브라우저에서 메모 삭제를 차단했습니다."));
         location.reload();
         return;
       }
@@ -1387,12 +1560,14 @@ document.addEventListener("click", async (e) => {
     busy = false;
   }
 });
-try {
-  await api("state");
-  render();
-} catch (e) {
+function disconnected() {
   if (!$("#entry")) {
     main.innerHTML = `<section class="panel">${txt("서버에 연결할 수 없습니다.")} <button class="btn">${txt("다시 시도")}</button></section>`;
     main.querySelector("button").onclick = () => location.reload();
   }
+}
+try {
+  await enter();
+} catch {
+  disconnected();
 }

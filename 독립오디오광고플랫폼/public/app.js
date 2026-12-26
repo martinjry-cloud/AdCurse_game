@@ -8,10 +8,11 @@ const el = {
   info: $("#detail"),
   player: $("audio"),
 };
-const roles = { admin: "Admin", finance: "Keuangan", advertiser: "Pengiklan" };
+const roles = { system: "Sistem", admin: "Admin", finance: "Keuangan", advertiser: "Pengiklan" };
 const tabs = {
   campaigns: "Kampanye",
   reports: "Laporan",
+  rewards: "Hadiah",
   ledger: "Buku besar",
   audit: "Aktivitas",
 };
@@ -112,8 +113,8 @@ async function run(job) {
     busy = false;
   }
 }
-async function refresh() {
-  view = await api(home + "overview");
+async function refresh(offset = view?.offset || 0) {
+  view = await api(home + "overview?offset=" + offset);
   el.login.hidden = true;
   $("#workspace").hidden = el.nav.hidden = $("#logout").hidden = false;
   el.user.textContent = roles[view.role];
@@ -132,7 +133,70 @@ function summary() {
   const active = view.campaigns.filter((c) => c.status === "ACTIVE").length;
   const done = total("verified"),
     offers = total("offers");
-  return `<div class="cards">${card("KAMPANYE AKTIF", active, "Dari " + view.campaigns.length + " kampanye")}${card("PENAWARAN", count(offers), "Diterima hari ini · " + count(total("accepted")))}${card("SELESAI", count(done), "Terverifikasi hari ini")}${view.delivery ? card("WEBHOOK", count(view.delivery.delivered), "Terkirim · " + view.delivery.pending + " tertunda") : card("DIMULAI", count(total("started")), "Pemutaran hari ini")}</div>`;
+  return `<div class="cards">${card("KAMPANYE AKTIF", active, "Dari " + view.campaigns.length + " kampanye")}${card("PENAWARAN", count(offers), "Diterima hari ini · " + count(total("accepted")))}${card("SELESAI", count(done), "Terverifikasi hari ini")}${view.delivery ? card("WEBHOOK", count(view.delivery.delivered), "Terkirim · " + (view.delivery.pending + view.delivery.held) + " tertunda") : card("DIMULAI", count(total("started")), "Pemutaran hari ini")}</div>`;
+}
+function notices() {
+  if (!view.delivery) return "";
+  const d = view.delivery,
+    r = view.reconciliation,
+    warnings = [];
+  if (d.held) warnings.push(count(d.held) + " hadiah ditahan untuk diperiksa.");
+  if (d.retrying) warnings.push(count(d.retrying) + " pengiriman akan dicoba lagi.");
+  if (r.ledger_mismatches || r.event_mismatches)
+    warnings.push("Ada sesi yang perlu dicocokkan dengan catatan transaksi.");
+  return warnings.length
+    ? `<aside class="notice row" role="status"><strong>${warnings.join(" ")}</strong>${button("", "rewards", "Periksa hadiah")}</aside>`
+    : "";
+}
+function rewards() {
+  const { delivery: d, reconciliation: r, queue, offset } = view;
+  const total = d.pending + d.held;
+  const cards = `<div class="cards">${card("TERKIRIM", count(d.delivered), "Dari " + count(d.total) + " hadiah")}${card("DALAM ANTREAN", count(d.pending), count(d.retrying) + " menunggu percobaan ulang")}${card("DITAHAN", count(d.held), "Perlu tindakan admin")}${card("DIHENTIKAN", count(d.gone), "Akun dihapus · HTTP 410")}</div>`;
+  const mismatch = r.ledger_mismatches || r.event_mismatches;
+  const check = section(
+    "Pencocokan sesi",
+    "Pemeriksaan seluruh sesi sejak awal pengujian.",
+    ["Catatan", "Sesi selesai", "Entri", "Sesi berbeda"],
+    [
+      ["Buku besar", count(r.verified), count(r.booked), count(r.ledger_mismatches)],
+      ["Perintah pengiriman", count(r.verified), count(d.total), count(r.event_mismatches)],
+    ],
+    `<span class="badge ${mismatch ? "REJECTED" : "ACTIVE"}">${mismatch ? "Perlu diperiksa" : "Sesuai"}</span>`,
+  );
+  if (!queue?.length) return cards + check;
+  const pager =
+    (offset ? button(offset - 25, "page", "← Sebelumnya") : "") +
+    (offset + queue.length < total ? button(offset + 25, "page", "Berikutnya →") : "");
+  const reasons = {
+    DATA_MISMATCH: "Sesi tidak sesuai. Periksa cadangan.",
+    NOT_CONFIGURED: "URL atau kunci belum diatur",
+    NETWORK: "Server tidak terhubung",
+    TIMEOUT: "Batas waktu terlampaui",
+    HTTP_403: "Periksa kunci dan data permainan (403)",
+    HTTP_404: "Periksa alamat tujuan (404)",
+  };
+  const pending = section(
+    "Pengiriman tertunda",
+    `Menampilkan ${offset + 1}–${offset + queue.length} dari ${total}. Periksa server, kunci, dan basis data permainan sebelum mencoba lagi.`,
+    ["Permainan · ID peristiwa", "Status", "Upaya", "Terakhir (WIB)", "Berikutnya", "Tindakan"],
+    queue.map((row) => {
+      const sending = row.status === "IN_FLIGHT",
+        held = row.status === "HELD";
+      const note = row.code ? safe(reasons[row.code] || row.code.replace("_", " ")) : "";
+      return [
+        `<b>${labels[row.app]}</b><small>${safe(row.id)}</small>`,
+        `<span class="badge ${held ? "REJECTED" : "PAUSED"}">${held ? "Ditahan" : sending ? "Mengirim" : "Menunggu"}</span><small>${note}</small>`,
+        count(row.attempts),
+        row.stamp ? clock(row.stamp) : "—",
+        held ? "Manual" : sending ? "—" : clock(row.due),
+        !sending && (held || row.failures)
+          ? button(row.id, "retry", "Kirim ulang", "primary")
+          : "—",
+      ];
+    }),
+    `<div class="tools">${pager}</div>`,
+  );
+  return cards + pending + check;
 }
 function inventory() {
   const rows = view.campaigns.map((c) => {
@@ -159,6 +223,7 @@ function inventory() {
   });
   return (
     summary() +
+    notices() +
     section(
       "Daftar kampanye",
       view.enabled === false
@@ -184,6 +249,7 @@ function render() {
   $("#supply").className = view.enabled ? "warn" : "";
   $("#supply").textContent = view.enabled ? "Hentikan semua" : "Buka penayangan";
   if (tab === "campaigns") el.panel.innerHTML = inventory();
+  if (tab === "rewards") el.panel.innerHTML = rewards();
   if (tab === "reports")
     el.panel.innerHTML =
       summary() +
@@ -296,6 +362,18 @@ el.panel.onclick = (e) => {
   if (!action) return;
   run(async () => {
     if (action === "csv") return csv(id);
+    if (action === "page") return refresh(Number(id));
+    if (action === "rewards") {
+      tab = "rewards";
+      render();
+      return;
+    }
+    if (action === "retry") {
+      if (!confirm("Kirim ulang peristiwa " + id + "? ID dan hadiah tetap sama.")) return;
+      await api(home + "deliveries/" + id + "/retry", {});
+      await refresh();
+      return;
+    }
     if (action === "info") return info(view.campaigns.find((c) => c.id === id));
     if (action === "reverse") {
       const reason = prompt("Alasan koreksi entri #" + id + " (maks. 120 karakter)");

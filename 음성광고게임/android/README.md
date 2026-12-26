@@ -4,13 +4,13 @@
 
 ## 설치와 실행
 
-1. PC에 [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools)를 준비합니다. Windows 통합 실행 파일을 열거나 Node.js 24로 저장소 루트에서 `node demo.js`를 실행합니다. 서버 창을 유지합니다. PC에서 `http://127.0.0.1:3220/healthz`를 열어 `voice-id`, `TEST`를 확인합니다. 게임 서버만 실행하면 광고 없이 기본 게임을 시험할 수 있습니다.
+1. PC에 [Android SDK Platform Tools](https://developer.android.com/tools/releases/platform-tools)를 준비합니다. Windows 로컬판 `AdCurse-Local-0.2-Windows-x64.exe`를 열거나 Node.js 24로 저장소 루트에서 `node demo.js`를 실행합니다. 서버 창을 유지합니다. PC에서 `http://127.0.0.1:3220/healthz`를 열어 `voice-id`, `TEST`를 확인합니다. 게임 서버만 실행하면 광고 없이 기본 게임을 시험할 수 있습니다.
 2. 테스트 휴대전화에서 개발자 옵션과 USB 디버깅을 켜고 신뢰하는 PC 연결을 승인합니다. 아래 명령은 PC에서 APK가 있는 폴더를 열고 실행합니다.
 
 ```sh
 adb devices
 adb reverse tcp:3220 tcp:3220
-adb install -r BenarSalah-test.apk
+adb install -r BenarSalah-0.2-test.apk
 adb shell am start -n id.kicaulab.quiz.test/.GameActivity
 ```
 

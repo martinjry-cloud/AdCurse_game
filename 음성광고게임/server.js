@@ -78,6 +78,7 @@ function serveStatic(req, res, path) {
 }
 export function serve(file = ":memory:", makePublisher = publisher) {
   const game = openGame(file);
+  const privateKey = process.env.PLAYTEST_KEY;
   const ads = makePublisher(game.db, { app: "voice-id", grant: game.grant });
   const limits = new Map();
   function sweep() {
@@ -117,6 +118,13 @@ export function serve(file = ":memory:", makePublisher = publisher) {
       );
       if (path === "/healthz")
         return send({ ok: true, app: "voice-id", mode: "TEST" });
+      const participant = req.headers["x-playtest-user"];
+      if (privateKey && path !== "/v1/webhooks/ads-rewards")
+        check(
+          req.headers.authorization === "Bearer " + privateKey &&
+            /^[a-f0-9]{64}$/.test(participant),
+          403,
+        );
       if (
         (req.method === "GET" || req.method === "HEAD") &&
         serveStatic(req, res, path)
@@ -153,9 +161,11 @@ export function serve(file = ":memory:", makePublisher = publisher) {
                 ]
               : [],
         });
-      const token = /(?:^|;\s*)kicau=([a-f\d]{64})(?:;|$)/.exec(
-        req.headers.cookie || "",
-      )?.[1];
+      const token = privateKey
+        ? participant
+        : /(?:^|;\s*)kicau=([a-f\d]{64})(?:;|$)/.exec(
+            req.headers.cookie || "",
+          )?.[1];
       let uid = game.guest(token);
       const key = uid || req.socket.remoteAddress;
       const count = 1 + (limits.get(key) || 0);
@@ -173,10 +183,15 @@ export function serve(file = ":memory:", makePublisher = publisher) {
       check(req.method === "POST", 405);
       const body = await readBody(req);
       if (path === "/v1/auth/session") {
+        if (privateKey) uid = game.guest(participant);
         if (!uid) {
-          const guest = game.create();
+          if (privateKey) game.sweep(ads);
+          const guest = game.create(
+            Date.now(),
+            privateKey ? participant : undefined,
+          );
           uid = guest.uid;
-          cookie(guest.token, lifetime);
+          if (!privateKey) cookie(guest.token, lifetime);
         }
         const snap = game.snapshot(uid);
         if (snap.round?.status === "RESULT" && !snap.round.bonus)

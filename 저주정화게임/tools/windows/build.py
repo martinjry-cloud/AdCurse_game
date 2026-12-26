@@ -38,9 +38,11 @@ def put(archive, name, data):
     archive.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
 
 
-def demo_files():
+def demo_files(beta=False):
     """Allowlist only runtime files. Never package developer DBs or secrets."""
-    yield from ["demo.js", "start.html", "package.json"]
+    yield from ["demo.js", "watch.js", "saves.js", "start.html", "package.json"]
+    if beta:
+        yield from ["beta.js", "beta.html", "저주정화게임/tunnel.js"]
     for item in [*APP, *("public/" + path for path in PUBLIC)]:
         yield f"저주정화게임/{item}"
     for item in ("server.js", "service.js", "publisher.js", "migration.sql", "house.wav",
@@ -64,7 +66,7 @@ def demo_files():
         yield f"음성광고게임/speech/{clip}.mp3"
 
 
-def make_payload(runtime, payload, server=None, demo=False):
+def make_payload(runtime, payload, server=None, demo=False, beta=None):
     with runtime.open("rb") as src:
         if hashlib.file_digest(src, "sha256").hexdigest() != CHECKSUM:
             raise ValueError(f"Expected official {NODE}.zip (SHA-256 mismatch)")
@@ -73,17 +75,18 @@ def make_payload(runtime, payload, server=None, demo=False):
             for name in ("node.exe", "LICENSE"):
                 put(archive, "runtime/" + name, node.read(f"{NODE}/{name}"))
             scripts = APP
-            if server:
+            if server or beta:
                 scripts = ["desktop.js", "tunnel.js", "admin.js", *APP[1:]]
-                put(archive, "runtime/quick.yml", b"{}\n")
+                prefix = "저주정화게임/runtime/" if beta else "runtime/"
+                put(archive, prefix + "quick.yml", b"{}\n")
                 for name, digest in TUNNEL.items():
-                    data = (server / name).read_bytes()
+                    data = ((server or beta) / name).read_bytes()
                     if hashlib.sha256(data).hexdigest() != digest:
                         raise ValueError(f"Expected cloudflared 2026.12.2 ({name} mismatch)")
-                    put(archive, "runtime/" + name, data)
-            names = demo_files() if demo else [*scripts, *("public/" + item for item in PUBLIC)]
+                    put(archive, prefix + name, data)
+            names = demo_files(bool(beta)) if demo or beta else [*scripts, *("public/" + item for item in PUBLIC)]
             for name in names:
-                path = (REPO.parent if demo else REPO) / name
+                path = (REPO.parent if demo or beta else REPO) / name
                 if path.resolve() != path:
                     raise ValueError(f"Unexpected symlink: {path}")
                 put(archive, name, path.read_bytes())
@@ -95,22 +98,25 @@ def main():
     parser.add_argument("output", type=Path, help="Output .exe outside the source tree")
     edition = parser.add_mutually_exclusive_group()
     edition.add_argument("--demo", action="store_true", help="Build all three local TEST services")
+    edition.add_argument("--beta", type=Path, help="Build both invitation games using this cloudflared directory")
     edition.add_argument("--server", type=Path, help="Build the invitation server using this cloudflared directory")
     args = parser.parse_args()
     target = args.output.resolve()
-    if target.suffix.lower() != ".exe" or target.is_relative_to(REPO.parent if args.demo else REPO):
+    if target.suffix.lower() != ".exe" or target.is_relative_to(REPO.parent if args.demo or args.beta else REPO):
         parser.error("Choose an .exe path outside this repository")
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as directory:
         work = Path(directory)
         payload = work / "payload.zip"
-        make_payload(args.node_zip, payload, args.server, args.demo)
+        make_payload(args.node_zip, payload, args.server, args.demo, args.beta)
         for name in ("main.go", "cache.go"):
             shutil.copyfile(HERE / name, work / name)
         # No build-time downloads or native runtime dependencies.
         env = dict(os.environ, GOOS="windows", GOARCH="amd64", CGO_ENABLED="0",
                    GOTOOLCHAIN="local", GOPROXY="off", GOWORK="off", GOFLAGS="")
         flags = "-s -w -buildid=" + (" -X main.edition=server" if args.server else "")
+        if args.beta:
+            flags += " -X main.edition=beta"
         if args.demo:
             flags += " -X main.edition=demo"
         subprocess.run(["go", "build", "-trimpath", "-buildvcs=false", "-ldflags=" + flags,

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>AdCurse · Uji terbatas</title>
+<style>
+:root{font:16px/1.5 system-ui,"Segoe UI","Malgun Gothic",sans-serif;color:#173437;background:#f6f5ef}
+*{box-sizing:border-box}
+body{margin:0;word-break:keep-all;background:radial-gradient(ellipse at 65% 25%,#ecf9e8,transparent 63%);min-height:100svh}
+main{max-width:870px;margin:auto;padding:clamp(18px,5vw,44px) 22px}
+header,footer,.play,.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.brand{font-size:23px;font-weight:850;letter-spacing:-1.2px}
+.brand b{transform:rotate(-9deg);display:grid;place-items:center;background:#173437;color:#a9fcd9;border-radius:10px;width:34px;height:34px}
+header{border-bottom:1px solid #1b443a33;padding-bottom:16px}
+small,footer{font-size:13px;font-weight:600;color:#46635e}
+h1,h2,p{margin:0}
+h1,h2{line-height:1.16;letter-spacing:-.045em}
+h1{font-size:clamp(29px,5vw,42px);margin:32px 0 24px}
+button,input{color:inherit;font:inherit;font-weight:700;border:2px solid #173437;border-radius:14px;padding:13px}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:4px solid #405ad7;outline-offset:3px}
+.entry{max-width:445px;margin:clamp(20px,7vh,72px) auto;background:white;box-shadow:0 10px 50px #1538310c;border:1px solid #1946461a;border-radius:26px;padding:clamp(21px,5vw,38px)}
+.entry h1{margin:0 0 10px;font-size:clamp(25px,7.7vw,34px)}.entry .scene{display:block;width:100%;height:clamp(114px,20vh,185px);margin:0 auto 12px}
+.entry p{color:#4f6662;margin-bottom:25px}
+.entry button,input{display:block;width:100%;margin:8px 0 16px}
+input{font-size:16px;font-weight:500;padding:15px 12px}
+label{font-weight:700;font-size:15px}
+.entry button{background:#ffcf55;box-shadow:0 3px #133637}
+.entry [role=alert]{color:#a02b11;font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+a{text-decoration:none;color:inherit}
+.card{display:flex;flex-direction:column;justify-content:flex-end;background:linear-gradient(125deg,#dcffca,#9ee8d8);padding:22px;border-radius:23px}
+.scene,.doll{width:100%;height:clamp(170px,30vh,265px);object-fit:contain;margin-bottom:14px}
+.dolls{background:linear-gradient(#160e2d24 25%,#191637 78%),url(/altar.webp) center/cover;color:white}
+h2{font-size:clamp(23px,3.7vw,33px)}
+.play b{font-size:23px;padding:3px 12px;background:#173437;color:white;border-radius:50%}
+.dolls b{color:#191637;background:white}
+.play p{margin-top:4px;font-size:14px}
+.card:hover,.entry button:hover{filter:brightness(1.045)}
+footer{margin:22px 0;flex-wrap:wrap}
+footer a{text-decoration:underline;text-underline-offset:4px}
+footer button{font-size:14px;border-width:1px;padding:8px 18px;background:white}
+.note{display:block;max-width:520px;margin:24px auto;text-align:center;font-weight:500}
+@media(max-width:640px){.grid{grid-template-columns:1fr}.scene,.doll{height:155px;margin-bottom:8px}.card{padding:17px}h1{margin:21px 0 16px}.brand{font-size:20px}main{padding:16px}.entry{margin-top:36px}}
+</style>
+</head>
+<body><main>
+<header><div class="brand"><b>✦</b>AdCurse</div><small>Uji terbatas · 비공개 테스트</small></header>
+<!--guest-->
+<form class="entry" method="post" action="/login">
+{{bird}}<h1>Selamat datang!</h1>
+<p>Masukkan kode dari penyelenggara.<br><span lang="ko">초대 코드를 입력해 주세요.</span></p>
+<label for="code">Kode undangan · 초대 코드</label>
+<input type="password" autocomplete="off" placeholder="xxxx-xxxx-…" name="code" id="code" maxlength="80" required>
+<div role="alert">{{error}}</div>
+<button>Masuk · 입장하기 →</button>
+<small>Simpan kode untuk melanjutkan permainan. Jangan bagikan kepada orang lain.</small>
+</form>
+<small class="note">초대 코드는 본인만 보관하세요.<br>같은 코드로 이전 기록을 불러올 수 있습니다.<br>테스트용 오디오는 선택 사항이며 실제 과금은 없습니다.</small>
+<!--end-->
+<!--member-->
+<h1>Pilih gim <small>게임 선택</small></h1>
+<div class="grid">
+<a class="card" href="/quiz/">{{bird}}<div class="play"><div><h2>Kuis Kicau</h2><p>Benar atau salah? · 음성 퀴즈</p></div><b>→</b></div></a>
+<a class="card dolls" href="/id"><img class="doll" src="/red0.webp" alt=""><div class="play"><div><h2>Boneka Apes</h2><p>Hoki vs Apes · 저주정화게임</p></div><b>→</b></div></a>
+</div>
+<footer><a href="/kr" lang="ko">인연록 한국판 열기 ↗</a><form method="post" action="/logout"><button>Keluar · 로그아웃</button></form></footer>
+<small class="note">Audio uji bersifat opsional dan gratis. Mikrofon hanya dengan izin.<br>테스트 오디오와 마이크는 선택 사항입니다.</small>
+<!--end-->
+</main></body></html>

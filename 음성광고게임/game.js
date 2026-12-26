@@ -63,9 +63,8 @@ export function openGame(file = ":memory:") {
       now,
     )?.uid;
   }
-  function create(now = Date.now()) {
-    const token = randomBytes(32).toString("hex"),
-      uid = randomUUID();
+  function create(now = Date.now(), token = randomBytes(32).toString("hex")) {
+    const uid = randomUUID();
     run(
       "INSERT INTO guests(uid,cookie_hash,expires,created) VALUES(?,?,?,?)",
       uid,
@@ -182,7 +181,21 @@ export function openGame(file = ":memory:") {
       );
       if (prev) {
         check(prev.digest === digest, 409);
-        return JSON.parse(prev.reply);
+        const saved = JSON.parse(prev.reply);
+        // A delayed retry from another tab must not move the UI backwards.
+        // Reuse the original feedback only while that round is still current.
+        if ("round" in saved) {
+          const current = snapshot(uid);
+          check(
+            current.round?.id === saved.round?.id &&
+              current.round?.status === saved.round?.status &&
+              current.round?.turn === saved.round?.turn,
+            409,
+            "Ronde sudah berubah. Silakan muat ulang.",
+          );
+          saved.profile = current.profile;
+        }
+        return saved;
       }
       let result;
       if (op === "start") result = start(uid, body, now);

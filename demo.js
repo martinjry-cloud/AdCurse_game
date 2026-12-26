@@ -1,4 +1,5 @@
-// One local session, three isolated servers. No public binds or tunnels.
+// All services bind loopback. Only a beta operator can opt in to sharing the player gateway.
+import { preserve } from "./saves.js";
 import { spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { once } from "node:events";
@@ -12,14 +13,14 @@ import { setTimeout as sleep } from "node:timers/promises";
 
 const host = "127.0.0.1";
 const generate = () => randomBytes(32).toString("hex");
-const folder = () =>
+const folder = (beta) =>
   resolve(
     process.env.ADCURSE_DEMO_DIR ||
       join(
         process.platform === "win32"
           ? process.env.LOCALAPPDATA || homedir()
           : process.env.XDG_DATA_HOME || join(homedir(), ".local", "share"),
-        "AdCurseDemo",
+        beta ? "AdCurseBeta" : "AdCurseDemo",
       ),
   );
 
@@ -101,27 +102,41 @@ function launcher({ ads, voice, curse }) {
   });
 }
 export async function demo({
-  dir = folder(),
-  ports = [3210, 3220, 3230, 3200],
+  invite = false,
+  dir = folder(invite),
+  ports = invite ? [3250, 3260, 3270, 3240] : [3210, 3220, 3230, 3200],
   quiet = false,
 } = {}) {
   dir = resolve(dir);
   const numbers = await freePorts(ports);
   const [ads, voice, curse] = numbers.map((p) => "http://" + host + ":" + p);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
+  await preserve(dir, invite);
   const keys = readKeys(dir);
   const roles = {
     ADS_ADMIN_KEY: generate(),
     ADS_ADVERTISER_KEY: generate(),
     ADS_FINANCE_KEY: generate(),
   };
-  const home = launcher({ ads, voice, curse });
+  const internal = { voice: generate(), curse: generate() };
+  const beta = invite
+    ? (await import("./beta.js")).gateway({ dir, voice, curse, keys: internal })
+    : null;
+  const home = beta?.server || launcher({ ads, voice, curse });
   const children = [];
-  let stopped;
+  let stopped,
+    ready = false,
+    restart;
+  let retries = 0;
   function stop() {
+    clearTimeout(restart);
     process.off("SIGINT", shutdown);
     process.off("SIGTERM", shutdown);
-    if (home.listening) home.close();
+    if (home.listening) {
+      home.close();
+      home.closeAllConnections();
+    }
+    beta?.close();
     return (stopped ??= Promise.all(
       children.map(async (child) => {
         if (child.pid && child.exitCode === null && child.signalCode === null) {
@@ -143,18 +158,35 @@ export async function demo({
       "VOICE_WEBHOOK",
       "CURSE_WEBHOOK",
       "ADS_URL",
+      "PLAYTEST_KEY",
+      "VOICE_PUBLIC_HOST",
+      "BACKUP_DIR",
     ])
       delete vars[name];
-    const child = spawn(process.execPath, [script, ...args], {
-      cwd: import.meta.dirname,
-      env: { ...vars, ...env },
-      stdio: ["ignore", quiet ? "ignore" : "inherit", "inherit"],
-      windowsHide: true,
-    });
+    const child = spawn(
+      process.execPath,
+      ["--import", "./watch.js", script, ...args],
+      {
+        cwd: import.meta.dirname,
+        env: { ...vars, ...env },
+        stdio: ["ignore", quiet ? "ignore" : "inherit", "inherit", "ipc"],
+        windowsHide: true,
+      },
+    );
     children.push(child);
     child.on("error", shutdown);
     child.on("exit", () => {
       if (!stopped) {
+        if (ready && script === "독립오디오광고플랫폼/server.js") {
+          console.warn(
+            "광고 서버 연결이 끊겼습니다. 기본 게임은 계속 이용할 수 있습니다.",
+          );
+          if (retries++ < 3)
+            restart = setTimeout(() => {
+              if (!stopped) start(script, env, args);
+            }, 1000 * retries);
+          return;
+        }
         console.error("서버가 종료되어 통합 실행을 중단합니다.", script);
         process.exitCode = 1;
         shutdown();
@@ -174,14 +206,22 @@ export async function demo({
     start("음성광고게임/server.js", {
       PORT: numbers[1],
       GAME_DB: join(dir, "voice.sqlite"),
+      ...(invite ? { PLAYTEST_KEY: internal.voice } : {}),
       ADS_URL: ads,
       VOICE_AD_KEY: keys.VOICE_AD_KEY,
     });
     start(
-      "저주정화게임/local.js",
+      invite ? "저주정화게임/server.js" : "저주정화게임/local.js",
       {
         PORT: numbers[2],
         ADCURSE_DEMO_DIR: dir,
+        ...(invite
+          ? {
+              DB: join(dir, "game.sqlite"),
+              ENABLE_ID: "1",
+              PLAYTEST_KEY: internal.curse,
+            }
+          : {}),
         ADS_URL: ads,
         CURSE_AD_KEY: keys.CURSE_AD_KEY,
         ID_TEST_AUDIO: "1",
@@ -207,12 +247,14 @@ export async function demo({
     );
     home.listen(numbers[3] ?? 0, host);
     await once(home, "listening");
+    ready = true;
     return {
       home: "http://" + host + ":" + home.address().port,
       ads,
       voice,
       curse,
       dir,
+      beta,
       roles,
       stop,
     };
@@ -224,20 +266,24 @@ export async function demo({
 if (import.meta.main) {
   process.umask(0o077);
   try {
-    const { home, ads, voice, curse, roles, dir } = await demo();
-    console.log("\nAdCurse · 로컬 통합 테스트\n");
-    console.log("시작 화면      ", home);
-    console.log("음성 퀴즈      ", voice);
-    console.log("인도네시아판   ", curse + "/id");
-    console.log("한국판         ", curse);
-    console.log("오디오 광고    ", ads);
-    console.log(
-      "\n광고 콘솔에 쓸 임시 로그인 키입니다. 다른 사람과 공유하지 마세요.",
-    );
-    console.log("관리자    ", roles.ADS_ADMIN_KEY);
-    console.log("광고주    ", roles.ADS_ADVERTISER_KEY);
-    console.log("재무 담당 ", roles.ADS_FINANCE_KEY);
-    console.log("\n기록 저장 위치", dir, "\n종료하려면 Ctrl+C를 누르세요.");
+    const session = await demo({ invite: process.argv.includes("--beta") });
+    const { home, ads, voice, curse, roles, dir } = session;
+    if (session.beta) (await import("./beta.js")).operator(session);
+    else {
+      console.log("\nAdCurse · 로컬 통합 테스트\n");
+      console.log("시작 화면      ", home);
+      console.log("음성 퀴즈      ", voice);
+      console.log("인도네시아판   ", curse + "/id");
+      console.log("한국판         ", curse);
+      console.log("오디오 광고    ", ads);
+      console.log(
+        "\n광고 콘솔에 쓸 임시 로그인 키입니다. 다른 사람과 공유하지 마세요.",
+      );
+      console.log("관리자    ", roles.ADS_ADMIN_KEY);
+      console.log("광고주    ", roles.ADS_ADVERTISER_KEY);
+      console.log("재무 담당 ", roles.ADS_FINANCE_KEY);
+      console.log("\n기록 저장 위치", dir, "\n종료하려면 Ctrl+C를 누르세요.");
+    }
     if (process.argv.includes("--open") && process.platform === "win32") {
       const runner = join(
         process.env.SystemRoot || "C:\\Windows",

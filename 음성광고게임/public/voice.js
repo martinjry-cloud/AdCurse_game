@@ -1,3 +1,4 @@
+import { quizPath } from "./ads.js";
 const native = window.Suara;
 const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 const tts = window.speechSynthesis;
@@ -66,7 +67,7 @@ export async function speak(text, key) {
     if (!response.error || response.error === "cancelled") return response;
   }
   return request(15000, ({ resolve }) => {
-    sound.src = "/speech/" + key + ".mp3";
+    sound.src = quizPath("/speech/" + key + ".mp3");
     sound.onended = () => resolve({});
     sound.onerror = () => resolve({ error: "audio" });
     sound.play().catch(() => resolve({ error: "audio" }));
@@ -90,13 +91,15 @@ export function listen() {
     rec.start();
   });
 }
-export function command(stage, { text = "", confidence = -1 }) {
+export function command(stage, { text = "", confidence = -1, error }) {
+  if (error || typeof text !== "string") return null;
   const word = text
     .trim()
     .toLowerCase()
     .replace(/[.!?]+$/, "");
   if (["berhenti", "selesai", "stop"].includes(word)) return "pause";
   if (word === "ulangi") return "repeat";
+  if (!Number.isFinite(confidence) || confidence > 1) return null;
   if (stage === "offer") {
     if (word === "tidak") return "decline";
     return word === "ya" && confidence >= 0.8 ? "accept" : null;

@@ -213,3 +213,33 @@ test("Standalone HTTP session, privacy boundary, no-fill and deletion", async (t
   assert.ok((await post("me/deletion-request", { confirm: true })).ok);
   assert.equal((await post("game-sessions", { id: id() })).status, 401);
 });
+
+test("A lost turn response survives restart; late retries never replace newer progress", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "kicau-restart-"));
+  const path = join(dir, "voice.sqlite");
+  let game = openGame(path);
+  t.after(() => {
+    game.db.close();
+    rmSync(dir, { force: true, recursive: true });
+  });
+  const { uid, token } = game.create();
+  const begin = { id: id() };
+  const first = game.change(uid, "start", null, begin);
+  const round = first.round.id;
+  const req = { id: id(), turn: 1, answer: "BENAR", method: "VOICE" };
+  const actual = game.change(uid, "turns", round, req);
+  game.db.close();
+  game = openGame(path);
+  assert.equal(game.guest(token), uid);
+  assert.deepEqual(game.change(uid, "turns", round, req), actual);
+  assert.equal(game.snapshot(uid).round.turn, 2);
+  assert.throws(() => game.change(uid, "start", null, begin), { status: 409 });
+  assert.throws(
+    () => game.change(uid, "turns", round, { ...req, answer: "SALAH" }),
+    { status: 409 },
+  );
+  game.change(uid, "turns", round, { id: id(), turn: 2, answer: "SKIP" });
+  assert.throws(() => game.change(uid, "turns", round, req), { status: 409 });
+  assert.equal(game.snapshot(uid).round.turn, 3);
+  assert.equal(game.db.prepare("select count(*) n from turns").get().n, 2);
+});

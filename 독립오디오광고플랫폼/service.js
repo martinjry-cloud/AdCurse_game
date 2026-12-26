@@ -105,10 +105,11 @@ export function openAds({
   const run = (q, ...args) => db.prepare(q).run(...args);
   const stamp = now();
   if (
-    one("SELECT 1 FROM sqlite_schema WHERE type='table'") &&
-    one(
-      "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('campaigns','receipts','outbox','sessions','ledger','config')",
-    ).n !== 6
+    one("PRAGMA user_version").user_version > 2 ||
+    (one("SELECT 1 FROM sqlite_schema WHERE type='table'") &&
+      one(
+        "SELECT count(*) AS n FROM sqlite_schema WHERE type='table' AND name IN ('campaigns','receipts','outbox','sessions','ledger','config')",
+      ).n !== 6)
   ) {
     db.close();
     throw Error("ADS_DB must be a new or existing Suara Ads database");
@@ -201,10 +202,20 @@ export function openAds({
         url_expires_at: reply.expires_at,
       };
     if (s.state === "VERIFIED") {
-      const event = one("SELECT id,delivered FROM outbox WHERE session=?", s.id);
+      const event = one(
+        `SELECT o.id,o.delivered,d.status FROM outbox o
+        LEFT JOIN delivery_state d ON d.event=o.id WHERE o.session=?`,
+        s.id,
+      );
+      check(event, "TEMPORARY_UNAVAILABLE", 503);
       reply.reward_event_id = event.id;
       reply.verification_status = "VERIFIED";
-      reply.webhook_status = event.delivered ? "DELIVERED" : "PENDING";
+      reply.webhook_status =
+        event.delivered !== null
+          ? "DELIVERED"
+          : ["HELD", "GONE"].includes(event.status)
+            ? event.status
+            : "PENDING";
     }
     return reply;
   }
@@ -441,7 +452,28 @@ export function openAds({
       app,
       +advertiser,
     );
-  function dashboard(role) {
+  // Reconcile each session, including zero-cost trials and releases. Comparing only
+  // the totals can miss a missing entry masked by an extra one elsewhere.
+  function reconcile() {
+    return one(`WITH checks AS (
+      SELECT s.state='VERIFIED' AS verified, s.day IS NOT NULL AS reserved,
+        s.day IS NOT NULL AND s.state IN ('CANCELLED','EXPIRED') AS released,
+        count(l.id) FILTER(WHERE l.kind='RESERVE') AS reserves,
+        count(l.id) FILTER(WHERE l.kind='RELEASE') AS releases,
+        count(l.id) FILTER(WHERE l.kind IN ('CHARGE','ZERO_CHARGE')) AS charges,
+        count(l.id) FILTER(WHERE l.campaign IS NOT s.campaign OR l.day IS NOT s.day
+          OR l.amount IS NOT s.unit OR (l.kind='ZERO_CHARGE' AND s.unit<>0)
+          OR (l.kind='CHARGE' AND s.unit=0)) AS invalid,
+        o.id IS NOT NULL AS issued, o.app IS NOT NULL AND o.app<>s.app AS wrong_app
+      FROM sessions s LEFT JOIN outbox o ON o.session=s.id
+      LEFT JOIN ledger l ON l.session=s.id AND l.kind IN ('RESERVE','RELEASE','CHARGE','ZERO_CHARGE')
+      GROUP BY s.id
+    )
+    SELECT count(*) FILTER(WHERE verified) AS verified, coalesce(sum(charges),0) AS booked,
+      count(*) FILTER(WHERE reserves<>reserved OR releases<>released OR charges<>verified OR invalid>0) AS ledger_mismatches,
+      count(*) FILTER(WHERE verified<>issued OR wrong_app) AS event_mismatches FROM checks`);
+  }
+  function dashboard(role, offset = 0) {
     principal(role, ["admin", "finance", "advertiser"]);
     const d = day(now()),
       privateView = role === "advertiser";
@@ -477,9 +509,26 @@ export function openAds({
     };
     if (privateView) return data;
     data.enabled = !!one("SELECT enabled FROM config").enabled;
-    data.delivery = one(
-      "SELECT count(*) AS total,count(delivered) AS delivered,count(*) FILTER(WHERE delivered IS NULL) AS pending FROM outbox",
-    );
+    data.reconciliation = reconcile();
+    data.delivery = one(`SELECT count(*) AS total,count(o.delivered) AS delivered,
+      count(*) FILTER(WHERE d.status IN ('PENDING','IN_FLIGHT')) AS pending,
+      count(*) FILTER(WHERE d.status='PENDING' AND d.failures>0) AS retrying,
+      count(*) FILTER(WHERE d.status='HELD') AS held,
+      count(*) FILTER(WHERE d.status='GONE') AS gone
+      FROM outbox o LEFT JOIN delivery_state d ON d.event=o.id`);
+    if (role === "admin") {
+      check(Number.isSafeInteger(offset) && offset >= 0 && offset % 25 === 0);
+      const size = data.delivery.pending + data.delivery.held;
+      data.offset = offset < size ? offset : 0;
+      data.queue = all(
+        `SELECT o.id,o.app,o.attempts,s.completed,d.code,d.status,d.failures,d.stamp,
+        CASE WHEN d.status IN ('PENDING','IN_FLIGHT') THEN o.due END AS due
+        FROM delivery_state d JOIN outbox o ON d.event=o.id
+        JOIN sessions s ON o.session=s.id WHERE d.status<>'GONE'
+        ORDER BY d.status='HELD' DESC,s.completed,o.id LIMIT 25 OFFSET ?`,
+        data.offset,
+      );
+    }
     data.audit = all("SELECT * FROM audit ORDER BY id DESC LIMIT 25");
     data.ledger =
       all(`SELECT l.id,c.title,l.stamp,l.kind,CAST(l.amount AS TEXT) AS amount,l.note,l.original,
@@ -553,6 +602,23 @@ export function openAds({
   }
   function operate(role, path, b) {
     principal(role, ["admin", "advertiser", "finance"]);
+    const retry = /^\/v1\/admin\/deliveries\/([a-zA-Z0-9-]+)\/retry$/.exec(path);
+    if (retry) {
+      principal(role, ["admin"]);
+      const id = retry[1];
+      const row = one(
+        `SELECT d.status,d.failures,d.code FROM delivery_state d
+        JOIN outbox o ON o.id=d.event JOIN sessions s ON o.session=s.id
+        WHERE d.event=? AND o.delivered IS NULL AND s.state='VERIFIED' AND s.app=o.app`,
+        id,
+      );
+      if (!row || !(row.status === "HELD" || (row.status === "PENDING" && row.failures)))
+        conflict();
+      run("UPDATE delivery_state SET status='PENDING', failures=0,code=NULL WHERE event=?", id);
+      run("UPDATE outbox SET due=? WHERE id=?", now(), id);
+      audit(role, id, "RETRY", row.code);
+      return { queued: true };
+    }
     if (path === "/v1/admin/campaigns") return create(role, b);
     if (path === "/v1/admin/supply") {
       principal(role, ["admin"]);
@@ -618,7 +684,7 @@ export function openAds({
     return transaction(() => {
       expire();
       if (method === "GET") {
-        if (path === "/v1/admin/overview") return dashboard(user);
+        if (path === "/v1/admin/overview") return dashboard(user, b.offset);
         allowed(Object.hasOwn(placements, user));
         if (path === "/v1/publishers/" + user + "/reports")
           return { mode: "TEST", timezone: "Asia/Jakarta", rows: report(user) };
@@ -677,19 +743,31 @@ export function openAds({
     const batch = transaction(() => {
       expire();
       const rows = all(
-        "SELECT * FROM outbox WHERE delivered IS NULL AND due<=? ORDER BY due LIMIT 16",
+        `SELECT o.*,d.failures, s.app AS expected_app, s.state AS expected_state
+        FROM outbox o JOIN delivery_state d ON d.event=o.id JOIN sessions s ON s.id=o.session
+        WHERE o.delivered IS NULL AND o.due<=? AND d.status IN ('PENDING','IN_FLIGHT')
+        ORDER BY o.due LIMIT 16`,
         now(),
       );
-      for (const row of rows)
+      const ready = [];
+      for (const row of rows) {
+        // Never forward a reward to another game's server after an inconsistent restore.
+        if (row.expected_app !== row.app || row.expected_state !== "VERIFIED") {
+          run("UPDATE delivery_state SET status='HELD',code='DATA_MISMATCH' WHERE event=?", row.id);
+          audit("system", row.id, "HELD", "DATA_MISMATCH");
+          continue;
+        }
+        ready.push(row);
         run("UPDATE outbox SET attempts=attempts+1,due=? WHERE id=?", now() + 15000, row.id);
-      return rows;
+        run("UPDATE delivery_state SET status='IN_FLIGHT',stamp=? WHERE event=?", now(), row.id);
+      }
+      return ready;
     });
     await Promise.all(
       batch.map(async (row) => {
         const url = webhooks[row.app],
           time = now();
-
-        let ok = false;
+        let code = "NOT_CONFIGURED";
         try {
           if (url && keys[row.app]) {
             const signature = mac(keys[row.app], [time, row.id, hash(row.body)].join("."));
@@ -705,18 +783,44 @@ export function openAds({
               signal: AbortSignal.timeout(4000),
               redirect: "error",
             });
-            ok = response.ok;
-            await response.body?.cancel();
+            code = response.ok ? "OK" : response.status ? "HTTP_" + response.status : "NETWORK";
+            // Ignore the response body. Never record the URL, message or credentials.
+            response.body?.cancel().catch(() => {});
           }
-        } catch {}
-        if (ok)
-          run("UPDATE outbox SET delivered=? WHERE id=? AND delivered IS NULL", now(), row.id);
-        else
+        } catch (error) {
+          code = error?.name === "TimeoutError" ? "TIMEOUT" : "NETWORK";
+        }
+        transaction(() => {
+          // An expired lease may have been claimed by a newer worker.
+          if (
+            !one(
+              "SELECT 1 FROM outbox WHERE id=? AND delivered IS NULL AND attempts=?",
+              row.id,
+              row.attempts + 1,
+            )
+          )
+            return;
+          if (code === "OK") {
+            run("UPDATE outbox SET delivered=? WHERE id=?", now(), row.id);
+            return;
+          }
+          const failures = row.failures + 1;
+          const status = code === "HTTP_410" ? "GONE" : failures >= 12 ? "HELD" : "PENDING";
           run(
-            "UPDATE outbox SET due=? WHERE id=? AND delivered IS NULL",
-            now() + Math.min(300000, 1000 * 2 ** Math.min(10, row.attempts)),
+            "UPDATE delivery_state SET status=?,failures=?,code=? WHERE event=?",
+            status,
+            failures,
+            code,
             row.id,
           );
+          if (status === "PENDING") {
+            run(
+              "UPDATE outbox SET due=? WHERE id=?",
+              now() + Math.min(300000, 1000 * 2 ** row.failures),
+              row.id,
+            );
+          } else audit("system", row.id, status, code);
+        });
       }),
     );
   }

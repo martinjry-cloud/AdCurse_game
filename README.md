@@ -1,18 +1,26 @@
-# AdCurse_game
+# AdCurse 0.2 · 비공개 테스트
 
-두 게임과 오디오 광고 콘솔을 PC 한 대에서 실행하는 **로컬 테스트 버전**입니다. 기본 게임은 무료이고 보상용 오디오는 매번 동의를 받은 뒤에만 재생됩니다. 외부 광고망과 결제는 연결하지 않았습니다.
+두 게임과 오디오 광고 콘솔을 한 PC에서 운영합니다. 지인은 **초대 코드 하나**로 브라우저에서 게임을 선택합니다. 기본 게임은 무료입니다. 오디오는 매번 동의를 받은 뒤 재생하며 실제 과금은 없습니다.
 
-## 바로 시작하기
+| 실행 방법 | Windows 10/11 x64 다운로드 | 소스 실행 |
+| --- | --- | --- |
+| 지인 초대 | **[초대 서버판](https://github.com/martinjry-cloud/AdCurse_game/raw/9462a044cfca72faaa0cd98458934abd18c1723c/AdCurse-Beta-0.2-Windows-x64.exe)** | `npm run beta` |
+| 혼자 플레이 또는 USB 연결 Android 테스트 | [로컬판](https://github.com/martinjry-cloud/AdCurse_game/raw/9462a044cfca72faaa0cd98458934abd18c1723c/AdCurse-Local-0.2-Windows-x64.exe) | `npm run demo` |
 
-**[Windows 10/11 64비트 통합 실행 파일 다운로드](https://github.com/martinjry-cloud/AdCurse_game/raw/98129a2d321ed47c518fce440d73328c517c9503/AdCurse-TEST-Windows-x64.exe)** · [SHA-256 확인값](https://github.com/martinjry-cloud/AdCurse_game/blob/98129a2d321ed47c518fce440d73328c517c9503/AdCurse-TEST-Windows-x64.exe.sha256)
+[SHA-256 확인값](https://github.com/martinjry-cloud/AdCurse_game/blob/9462a044cfca72faaa0cd98458934abd18c1723c/AdCurse-0.2-SHA256.txt) · [초대 서버 운영과 기록 복구](BETA.md) · [Windows 빌드 방법](저주정화게임/tools/windows/)
 
-Windows에서 내려받은 `AdCurse-TEST-Windows-x64.exe`를 실행하면 브라우저가 열립니다. 코드 서명 전 테스트 빌드라 Windows에서 경고가 표시될 수 있습니다. 실행 창에 표시된 로그인 키는 광고 관리용입니다. 게임에는 키가 필요 없습니다.
+두 실행 파일은 코드 서명 전 테스트 빌드입니다. Windows 보안 경고가 표시될 수 있습니다. 소스로 실행하려면 Node.js 24 최신 버전이 필요합니다.
 
-소스에서 실행할 때는 Node.js 24 최신 버전으로 저장소 최상위에서 다음 명령을 실행하세요. 별도 패키지 설치는 필요 없습니다.
+## 초대 서버 시작하기
 
-```sh
-npm run demo
-```
+1. 운영자 PC에서 **초대 서버판**을 실행합니다. 첫 실행 때 표시되는 본인 코드를 따로 보관하고 [입장 화면](http://127.0.0.1:3240/)에 입력하세요.
+2. 서버 창에 `1`을 입력하면 한 사람을 위한 초대 코드가 발급됩니다. 지인마다 새 코드를 발급하세요.
+3. 기본값은 내 PC 전용입니다. Windows 초대 서버판에서 `2`를 입력하면 Cloudflare 임시 HTTPS 공유를 시작합니다. 지인에게 표시된 주소와 해당 코드만 전달하세요. `3`은 공유 중지, `0`은 서버 종료입니다.
+4. `A`를 입력하면 운영자의 [광고 콘솔](http://127.0.0.1:3250/) 주소와 키가 표시됩니다. 운영자 창과 키는 공유하지 마세요.
+
+## 로컬판 시작하기
+
+로컬판은 초대 코드 없이 실행합니다. 이전 통합판의 진행 기록을 유지합니다. 외부 공유 기능은 포함하지 않습니다. 실행 창의 로그인 키는 광고 관리용입니다.
 
 **[시작 화면 열기](http://127.0.0.1:3200/)** · 소스 폴더의 Windows용 `Start.cmd`도 같은 명령을 실행합니다. 이용 중에는 서버 창을 열어 두고, 종료할 때 Ctrl+C를 누르세요.
 
@@ -31,18 +39,19 @@ npm run demo
 
 Android 테스트 앱은 PC의 음성 게임 서버와 USB 연결이 필요합니다. [기기 연결과 설치 안내](음성광고게임/android/)를 참고하세요. 음성 인식은 선택 사항이며 기기 음성 서비스가 발화를 외부로 전송할 수 있습니다. 게임 서버에는 답변 선택지만 저장합니다.
 
-## 기록과 운영 범위
+## 로컬판 기록과 운영 범위
 
 - 모든 서버는 이 PC에서만 열립니다. 관리자, 광고주, 재무 담당의 임시 키는 매번 바뀝니다. 화면 공유나 캡처 시 서버 창을 가리세요.
-- 통합 실행 데이터는 Windows의 `%LOCALAPPDATA%\AdCurseDemo`, Linux의 `$XDG_DATA_HOME/AdCurseDemo` 또는 `~/.local/share/AdCurseDemo`에 저장합니다. `ADCURSE_DEMO_DIR`로 바꿀 수 있습니다. 단독 실행 기록과 분리합니다.
+- 로컬판 데이터는 Windows의 `%LOCALAPPDATA%\AdCurseDemo`, Linux의 `$XDG_DATA_HOME/AdCurseDemo` 또는 `~/.local/share/AdCurseDemo`에 저장합니다. `ADCURSE_DEMO_DIR`로 바꿀 수 있습니다. 단독 실행 기록과 분리합니다.
 - `local.sqlite`, `local.sqlite.id.sqlite`, `voice.sqlite`, `ads.sqlite`와 게임별 서버 키 파일 `publisher-keys.json`은 비공개로 보관하세요. 백업할 때는 서버를 종료한 뒤 같은 시점의 DB, 남은 WAL 파일과 키 파일을 함께 복사합니다.
-- 광고주 1곳과 가상 예산으로 테스트합니다. 실광고 계약, 결제·정산, 스토어 배포, 공개 서버 운영을 지원하지 않습니다. 기기 검증 및 인도네시아어 콘텐츠와 법률 검토가 남아 있습니다.
+- 광고주 1곳과 가상 예산으로 테스트합니다. 실광고 계약, 결제·정산, 스토어 배포, 상시 공개 서버 운영을 지원하지 않습니다. 기기 검증 및 인도네시아어 콘텐츠와 법률 검토가 남아 있습니다.
 
 ## 개발과 기존 실행 방식
 
 | 명령 | 용도 |
 | --- | --- |
 | `npm test` | 세 프로젝트와 통합 테스트. 임시 DB와 로컬 포트를 사용합니다. |
+| `node --test beta.test.js` | 초대 코드, 참가자 격리, 로그인 해제, 백업·복원 검증 |
 | `node --test demo.test.js` | 두 게임 동시 재생, 보상, 지급 제한, 광고 중단과 무료 진행 확인 |
 | `npm run local` | 기존 저주정화게임 단독 실행과 저장 기록 사용 |
 | `npm start` | 기존 저주정화게임 초대 서버 실행 |

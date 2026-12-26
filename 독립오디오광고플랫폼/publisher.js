@@ -58,6 +58,9 @@ export function publisher(db, { app, grant, env = process.env }) {
    uid TEXT,roundId TEXT,external TEXT NOT NULL UNIQUE,id TEXT UNIQUE,
    status TEXT NOT NULL,expires INTEGER,duration_ms INTEGER,media TEXT,cap TEXT UNIQUE,
    PRIMARY KEY(uid,roundId));
+  CREATE TABLE IF NOT EXISTS ad_removed(
+   fingerprint TEXT PRIMARY KEY, removed INTEGER NOT NULL
+  ) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS ad_receipts(
    event TEXT PRIMARY KEY,session TEXT UNIQUE,uid TEXT,roundId TEXT,body_hash TEXT,
    received INTEGER, UNIQUE(uid,roundId));
@@ -370,6 +373,8 @@ export function publisher(db, { app, grant, env = process.env }) {
         () => {},
       );
   }
+  const fingerprint = (session, external) =>
+    digest(JSON.stringify([session, external]));
   function receive(headers, raw) {
     const time = headers["x-ad-timestamp"],
       id = headers["x-ad-event-id"],
@@ -388,7 +393,9 @@ export function publisher(db, { app, grant, env = process.env }) {
     );
     const e = JSON.parse(raw);
     valid(
-      e.event_id === id &&
+      token(e.ad_session_id) &&
+        token(e.offer_external_id) &&
+        e.event_id === id &&
         e.event_type === "ad.reward.verified" &&
         e.mode === "TEST" &&
         e.verification_status === "VERIFIED" &&
@@ -397,6 +404,14 @@ export function publisher(db, { app, grant, env = process.env }) {
         e.reward.amount === 1 &&
         Number.isFinite(Date.parse(e.issued_at)),
     );
+    // Only an authenticated delivery can learn that its recipient was erased.
+    if (
+      one(
+        "SELECT 1 FROM ad_removed WHERE fingerprint=?",
+        fingerprint(e.ad_session_id, e.offer_external_id),
+      )
+    )
+      return 410;
     db.exec("BEGIN IMMEDIATE");
     try {
       const old = one("SELECT body_hash FROM ad_receipts WHERE event=?", id);
@@ -424,6 +439,7 @@ export function publisher(db, { app, grant, env = process.env }) {
         );
       }
       db.exec("COMMIT");
+      return 204;
     } catch (err) {
       db.exec("ROLLBACK");
       throw err;
@@ -461,8 +477,7 @@ export function publisher(db, { app, grant, env = process.env }) {
           req.method === "POST" &&
             req.headers["content-type"] === "application/json",
         );
-        receive(req.headers, await read(req, 8192));
-        res.writeHead(204);
+        res.writeHead(receive(req.headers, await read(req, 8192)));
         res.end();
       }
     } catch {
@@ -473,6 +488,19 @@ export function publisher(db, { app, grant, env = process.env }) {
   }
   function erase(uid) {
     for (const [k, queue] of busy) if (queue.uid === uid) busy.delete(k);
+    const now = Date.now();
+    run("DELETE FROM ad_removed WHERE removed<?", now - 30 * 86400000);
+    for (const row of db
+      .prepare(
+        "SELECT id,external FROM ad_links WHERE uid=? AND status IN ('PENDING','REWARDED')",
+      )
+      .all(uid)) {
+      run(
+        "INSERT OR IGNORE INTO ad_removed VALUES(?,?)",
+        fingerprint(row.id, row.external),
+        now,
+      );
+    }
     run("DELETE FROM ad_links WHERE uid=?", uid);
     run("DELETE FROM ad_receipts WHERE uid=?", uid);
   }

@@ -56,6 +56,7 @@ function service(market) {
 const korea = service(KR);
 let indonesia;
 const services = [korea];
+const privateKey = process.env.PLAYTEST_KEY;
 const secureDefault = process.env.SECURE_COOKIE === "1";
 const attempts = new Map();
 function sweep() {
@@ -185,6 +186,15 @@ export async function handleRequest(
     }
     return;
   }
+  const participant = req.headers["x-playtest-user"];
+  if (
+    privateKey &&
+    (req.headers.authorization !== "Bearer " + privateKey ||
+      !/^[a-f0-9]{64}$/.test(participant))
+  ) {
+    res.writeHead(403);
+    return res.end();
+  }
   if (Object.hasOwn(files, path)) {
     if (path.endsWith(".webp") || path.endsWith(".mp3")) {
       res.setHeader("Cache-Control", "private, max-age=3600");
@@ -253,7 +263,7 @@ export async function handleRequest(
           (value ? lifetime : 0) +
           (secure ? "; Secure" : ""),
       );
-    if (localPlayer && ["login", "logout"].includes(body.op))
+    if ((localPlayer || privateKey) && ["login", "logout"].includes(body.op))
       return fail(400, "로컬 모드에서는 로그인하지 않습니다");
     if (body.op === "login") {
       const ip = market.code + "/" + req.socket.remoteAddress;
@@ -267,11 +277,13 @@ export async function handleRequest(
       cookie(result.session);
       return res.end('{"ok":true}');
     }
-    const player = localPlayer
-      ? isID
-        ? "solo-id"
-        : localPlayer
-      : authenticate(db, session);
+    const player = privateKey
+      ? participant
+      : localPlayer
+        ? isID
+          ? "solo-id"
+          : localPlayer
+        : authenticate(db, session);
     if (!player) return fail(401, "초대 코드로 입장해 주세요");
     // A different tab may have replaced the session after this page loaded.
     if (body.account !== undefined || body.op === "erase") {
@@ -316,6 +328,7 @@ export async function handleRequest(
           : {
               ...data,
               solo: !!localPlayer,
+              ...(privateKey ? { privateBeta: true } : {}),
               market: {
                 code: market.code,
                 zone: market.zone,

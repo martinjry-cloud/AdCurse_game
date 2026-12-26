@@ -2,6 +2,16 @@
 export const idMode =
   typeof document !== "undefined" && document.documentElement.lang === "id-ID";
 const strings = {
+  "게임 선택": "Pilih gim",
+  "이 게임 기록 삭제": "Hapus data gim ini",
+  "이 게임 기록을 삭제할까요?": "Hapus data gim ini?",
+  "현재 게임판의 진행 기록과 게시글, 이 브라우저의 내 메모가 삭제됩니다. 초대 코드와 다른 게임 기록은 유지됩니다. 삭제한 기록은 복구할 수 없습니다.":
+    "Progres dan postingan di gim ini serta catatan pribadi gim ini di peramban ini akan dihapus. Kode undangan dan data gim lain tetap berlaku. Data yang dihapus tidak bisa dipulihkan.",
+  "기록을 확인하고 있습니다.": "Memeriksa data permainan…",
+  "태그만 저장됐어요. 브라우저의 메모 저장이 차단됐습니다.":
+    "Tag tersimpan. Peramban tidak dapat menyimpan catatan.",
+  "브라우저에서 메모 삭제를 차단했습니다.":
+    "Catatan tidak bisa dihapus. Periksa pengaturan peramban.",
   저주술사: "Tim Apes",
   "정화의 사도": "Tim Hoki",
   저주인형: "Tim Apes",

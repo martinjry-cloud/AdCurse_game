@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Suara Ads
-  version: 1.0.0
+  version: 1.1.0
   description: Local TEST only. Server-to-server. POST retries must preserve the key and JSON representation.
 servers:
   - url: http://127.0.0.1:3210
@@ -103,8 +103,69 @@ paths:
         default: { $ref: '#/components/responses/error' }
   /v1/admin/overview:
     get:
+      parameters:
+        - name: offset
+          in: query
+          description: Offset into the admin-only undelivered queue. Pages contain at most 25 events.
+          schema: { type: integer, minimum: 0, multipleOf: 25, default: 0 }
       responses:
-        '200': { description: Role-scoped campaigns and reports. Micro-IDR fields are decimal strings. }
+        '200':
+          description: Role-scoped campaigns and reports. Delivery and reconciliation are visible to admin and finance only.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  delivery:
+                    type: object
+                    properties:
+                      total: { type: integer }
+                      delivered: { type: integer }
+                      pending: { type: integer, description: Waiting and in-flight only }
+                      retrying: { type: integer }
+                      held: { type: integer }
+                      gone: { type: integer }
+                  reconciliation:
+                    type: object
+                    properties:
+                      verified: { type: integer }
+                      booked: { type: integer }
+                      ledger_mismatches: { type: integer }
+                      event_mismatches: { type: integer }
+                  offset: { type: integer }
+                  queue:
+                    type: array
+                    description: Admin only. Time fields are epoch milliseconds.
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string, format: uuid }
+                        app: { enum: [voice-id, curse-id] }
+                        attempts: { type: integer }
+                        failures: { type: integer }
+                        code: { type: [string, 'null'] }
+                        status: { enum: [PENDING, IN_FLIGHT, HELD] }
+                        stamp: { type: [integer, 'null'] }
+                        completed: { type: integer }
+                        due: { type: [integer, 'null'] }
+        default: { $ref: '#/components/responses/error' }
+  /v1/admin/deliveries/{id}/retry:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      description: Admin only. Requeue an already failed or held event with its immutable ID and body.
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, example: {} }
+      responses:
+        '200':
+          description: Retry scheduled. Actual delivery remains asynchronous.
+          content:
+            application/json:
+              schema: { type: object, properties: { queued: { const: true } } }
+        '409': { description: Event is absent or ineligible for retry }
         default: { $ref: '#/components/responses/error' }
   /v1/admin/campaigns:
     post:
@@ -230,6 +291,7 @@ webhooks:
                 issued_at: { type: string, format: date-time }
       responses:
         '204': { description: Durable acknowledgement by publisher }
+        '410': { description: Deleted account matched after signature verification. Stop retries permanently. }
 components:
   securitySchemes:
     bearer: { type: http, scheme: bearer }
@@ -311,7 +373,7 @@ components:
         duration_ms: { type: [integer, 'null'] }
         source_type: { enum: [HOUSE, DIRECT_TEST, null] }
         billable: { const: false }
-        webhook_status: { enum: [PENDING, DELIVERED] }
+        webhook_status: { enum: [PENDING, DELIVERED, HELD, GONE] }
         reward_event_id: { type: string, format: uuid }
         verification_status: { const: VERIFIED }
         creative:

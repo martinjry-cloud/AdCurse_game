@@ -1,3 +1,7 @@
+// Route browser requests through the invitation gateway when mounted there.
+export const quizPath = (path, pathname = globalThis.location?.pathname) =>
+  pathname?.startsWith("/quiz/") ? "/quiz" + path : path;
+
 // Serialize actual audio clock events. A timer alone can never earn a ticket.
 export function playAd(session, event, progress, onFinish) {
   const audio = new Audio();
@@ -81,7 +85,10 @@ export function playAd(session, event, progress, onFinish) {
   else {
     // The publisher URL is short-lived. Download it once so the player can seek
     // its local metadata without making a second network request for the media.
-    fetch(session.media_url, { signal: abort.signal, redirect: "error" })
+    fetch(quizPath(session.media_url), {
+      signal: abort.signal,
+      redirect: "error",
+    })
       .then((response) => {
         if (
           !response.ok ||

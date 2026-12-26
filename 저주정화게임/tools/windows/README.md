@@ -31,7 +31,17 @@ python tools/windows/build.py --server ../../cloudflared ../../node-v24.22.3-win
 저장소 최상위에서 공식 Node.js ZIP을 지정합니다. 이 빌드에는 두 게임과 Suara 테스트 서버, 브라우저 시작 화면이 포함됩니다.
 
 ```sh
-python 저주정화게임/tools/windows/build.py --demo ../node-v24.22.3-win-x64.zip ../AdCurse-TEST-Windows-x64.exe
+python 저주정화게임/tools/windows/build.py --demo ../node-v24.22.3-win-x64.zip ../AdCurse-Local-0.2-Windows-x64.exe
 ```
 
 실행하면 `%LOCALAPPDATA%\AdCurseDemo\app`에 프로그램을 검증하고 설치합니다. 기본 브라우저로 http://127.0.0.1:3200/ 을 엽니다. `--no-browser`로 자동 열기를 끌 수 있습니다. 외부 접속용 터널은 포함하지 않습니다. 빌드 결과에는 코드 서명이 없어 Windows에서 경고가 표시될 수 있습니다.
+
+## 두 게임 초대 서버판
+
+저장소 최상위에서 실행합니다. `../cloudflared`에 위의 공식 Windows AMD64 터널 프로그램과 라이선스를 준비합니다. 빌드할 때 각각의 SHA-256이 일치해야 합니다.
+
+```sh
+python 저주정화게임/tools/windows/build.py --beta ../cloudflared ../node-v24.22.3-win-x64.zip ../AdCurse-Beta-0.2-Windows-x64.exe
+```
+
+프로그램과 기록은 `%LOCALAPPDATA%\AdCurseBeta`에 저장합니다. 기본 입장 주소는 http://127.0.0.1:3240/ 이며 자동으로 외부 공유를 시작하지 않습니다. [운영과 복구 절차](../../../BETA.md)를 참고하세요.

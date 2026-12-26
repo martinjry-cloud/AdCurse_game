@@ -1,4 +1,5 @@
--- Suara Ads v1, TEST only. Money columns use integer micro-IDR.
+-- Suara Ads v2, TEST only. Money columns use integer micro-IDR.
+BEGIN IMMEDIATE;
 CREATE TABLE IF NOT EXISTS config(
   id INTEGER PRIMARY KEY CHECK(id=1),
   enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
@@ -67,4 +68,20 @@ CREATE TABLE IF NOT EXISTS outbox(
   due INTEGER NOT NULL, delivered INTEGER
 ) STRICT;
 CREATE INDEX IF NOT EXISTS pending ON outbox(due) WHERE delivered IS NULL;
-PRAGMA user_version=1;
+-- v2 adds recovery metadata without rewriting v1 event IDs, bodies, due
+-- times, or attempt counts. Delivered events need no further scheduling.
+CREATE TABLE IF NOT EXISTS delivery_state(
+  event TEXT PRIMARY KEY REFERENCES outbox(id),
+  status TEXT NOT NULL DEFAULT 'PENDING' CHECK(status IN ('PENDING','IN_FLIGHT','HELD','GONE')),
+  failures INTEGER NOT NULL DEFAULT 0 CHECK(failures>=0),
+  stamp INTEGER, code TEXT
+) STRICT;
+INSERT OR IGNORE INTO delivery_state(event)
+  SELECT id FROM outbox WHERE delivered IS NULL;
+CREATE TRIGGER IF NOT EXISTS queue_reward AFTER INSERT ON outbox WHEN NEW.delivered IS NULL
+  BEGIN INSERT INTO delivery_state(event) VALUES(NEW.id); END;
+CREATE TRIGGER IF NOT EXISTS acknowledge_reward AFTER UPDATE OF delivered ON outbox WHEN NEW.delivered IS NOT NULL
+  BEGIN DELETE FROM delivery_state WHERE event=NEW.id; END;
+CREATE INDEX IF NOT EXISTS receipt_expiry ON receipts(created);
+PRAGMA user_version=2;
+COMMIT;

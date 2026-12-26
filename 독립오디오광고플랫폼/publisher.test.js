@@ -118,7 +118,9 @@ test("Only a signed, matching, pending reward can change a player's inventory, e
     1,
   );
   adapter.erase("user");
-  assert.equal(await deliver(), 403);
+  assert.equal(await deliver(), 410);
+  assert.equal(await deliver({}, Date.now(), "wrong-key"), 403);
+  assert.equal(await deliver({ ad_session_id: randomUUID() }), 403);
   assert.equal(db.prepare("select count(*) n from ad_receipts").get().n, 0);
   assert.equal(adapter.view("user", "abc").status, "AVAILABLE");
 });
