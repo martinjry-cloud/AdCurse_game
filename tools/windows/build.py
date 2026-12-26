@@ -18,9 +18,10 @@ TUNNEL = {
     "cloudflared-windows-amd64.exe": "6957105acaf646bd45a85f651057bde93738a7124dc41d6324f8abfe530a7264",
     "cloudflared-LICENSE": "58d1e17ffe5109a7ae296caafcadfdbe6a7d176f0bc4ab01e12a689b0499d8bd",
 }
-APP = "local.js server.js game.js access.js backup.js rules.js arena.js package.json".split()
+APP = "local.js server.js game.js access.js backup.js rules.js arena.js markets.js beta.js rentals.js ads.js package.json".split()
 PUBLIC = [
     "index.html", "style.css", "app.js", "art.js", "portrait.js", "chart.js", "feedback.js",
+    "locale.js", "indonesia.css", "fantasy.css", "rentals.js", "ads.js",
     "rhythm.js", "sound.js", "altar.webp", "pond.webp",
     *(f"music/{i}.mp3" for i in range(10)),
     *(f"{side}{i}.webp" for side in ("red", "blue") for i in range(3)),

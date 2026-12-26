@@ -29,11 +29,11 @@ export async function snapshot(db, target) {
   }
 }
 
-export async function daily(db, dir, now = Date.now()) {
+export async function daily(db, dir, now = Date.now(), utcHours = 9) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const name = (stamp) =>
     "daily-" +
-    new Date(stamp + 9 * 3600000).toISOString().slice(0, 10) +
+    new Date(stamp + utcHours * 3600000).toISOString().slice(0, 10) +
     ".sqlite";
   const target = join(dir, name(now));
   if (!existsSync(target)) await snapshot(db, target);

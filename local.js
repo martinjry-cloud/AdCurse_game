@@ -19,6 +19,7 @@ const folder = join(root, "InyeonLocal");
 mkdirSync(folder, { recursive: true, mode: 0o700 });
 process.env.DB = join(folder, "local.sqlite");
 process.env.BACKUP_DIR = "";
+process.env.ENABLE_ID = "1";
 process.env.SECURE_COOKIE = "0";
 
 // Preserve the profile of the previous standalone Windows build.
@@ -38,7 +39,7 @@ const { player } = db
   .get();
 db.close();
 const { handleRequest } = await import("./server.js");
-const version = "2.4-preview";
+const version = "2.5-preview";
 const host = "127.0.0.1";
 const server = createServer((req, res) => {
   const authority = host + ":" + req.socket.localPort;

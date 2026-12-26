@@ -1,18 +1,22 @@
 import { arena } from "./arena.js";
-import { trial } from "./rules.js";
+import { KR, ID, checkMarket } from "./markets.js";
+import { milestones } from "./beta.js";
+import { rentals } from "./rentals.js";
+import { rewardedAds } from "./ads.js";
 import { DatabaseSync } from "node:sqlite";
 import { randomUUID, randomInt } from "node:crypto";
 import { rules as r } from "./rules.js";
 const dayMs = 86400000;
-export function period(now) {
-  const day = Math.floor((now + 9 * 3600000) / dayMs);
+export function period(now, market = KR) {
+  const { offset, rules: r } = market;
+  const day = Math.floor((now + offset * 3600000) / dayMs);
   const week = Math.floor(
-    (now + (9 - r.resetHour) * 3600000 - 4 * dayMs) / (7 * dayMs),
+    (now + (offset - r.resetHour) * 3600000 - 4 * dayMs) / (7 * dayMs),
   );
   return {
     day,
     week,
-    end: (week * 7 + 11) * dayMs - (9 - r.resetHour) * 3600000,
+    end: (week * 7 + 11) * dayMs - (offset - r.resetHour) * 3600000,
   };
 }
 export function depth(m, n) {
@@ -33,8 +37,11 @@ function draw(weights) {
 function check(v, msg = "잘못된 요청입니다") {
   if (!v) throw new Error(msg);
 }
-export function game(file = ":memory:") {
+export function game(file = ":memory:", market = KR) {
+  const { rules: r, trial } = market;
+  const idMarket = market === ID;
   const db = file instanceof DatabaseSync ? file : new DatabaseSync(file);
+  checkMarket(db, market, true);
   db.exec(`PRAGMA journal_mode=WAL;
  CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY, data TEXT);
  CREATE TABLE IF NOT EXISTS seasons(w INTEGER PRIMARY KEY, red INTEGER, blue INTEGER, result TEXT);
@@ -48,7 +55,14 @@ export function game(file = ":memory:") {
   const run = (s, ...a) => db.prepare(s).run(...a),
     all = (s, ...a) => db.prepare(s).all(...a),
     one = (s, ...a) => db.prepare(s).get(...a);
-  const live = arena(db);
+  const live = arena(db, market);
+  const mark = idMarket ? milestones(db) : null;
+  const loans = idMarket ? rentals(db) : null;
+  const ads = idMarket ? rewardedAds(db) : null;
+  if (idMarket)
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS blocked(owner TEXT,other TEXT,PRIMARY KEY(owner,other))",
+    );
   function entries(w) {
     return all("select * from dolls where w=?", w)
       .map((row) => ({ ...row, ...JSON.parse(row.data) }))
@@ -93,7 +107,7 @@ export function game(file = ":memory:") {
   }
   function play(uid, b, now) {
     const compact = b.op === "pull" || b.op === "hit";
-    const { day, week: w, end } = period(now);
+    const { day, week: w, end } = period(now, market);
     for (const s of all(
       "select w from seasons where w<? and result is null",
       w,
@@ -116,6 +130,8 @@ export function game(file = ":memory:") {
     if (day !== p.day) {
       Object.assign(p, { day, side: null, posted: false, slot: true });
       p.bag[0]++;
+      // Free daily practice. No ads or subscription required for defense.
+      if (idMarket) p.stock = [1, 1, 1, 1];
     }
     live.tick(w, now);
     if (b.op === "pulse") {
@@ -143,7 +159,9 @@ export function game(file = ":memory:") {
         number: dolls.length + 1,
         id: randomUUID(),
         m: material ?? draw(r.weights),
-        tags: [0, 0, 0, 0],
+        tags: idMarket
+          ? [ID.theme(w).tag, 3, 1, ID.theme(w).tag]
+          : [0, 0, 0, 0],
         n: [],
       });
     }
@@ -175,11 +193,45 @@ export function game(file = ":memory:") {
         now,
         hit ? b.count : 0,
       );
+      if (hit) ads?.interrupt(uid, p, now);
       // A tab can stay on the play screen past midnight without a new join.
       // Failed actions roll back with the rest of this transaction.
       if (["draw", "slot", "tags", "place", "hit"].includes(op)) p.side ??= 0;
       if (op === "copy" || op === "pull") p.side ??= 1;
       switch (op) {
+        case "rental":
+          check(idMarket);
+          loans.action(uid, p, b, now, end);
+          if (b.event === "borrow") mark(uid, day, "borrow");
+          break;
+        case "audio":
+          check(idMarket);
+          ads.action(uid, p, b, now);
+          if (
+            b.event === "ACCEPT" &&
+            ads.view(uid, p, now).status === "RESERVED"
+          )
+            mark(uid, day, "audio_accept");
+          if (
+            b.event === "COMPLETE" &&
+            ads.view(uid, p, now).status === "REWARDED"
+          )
+            mark(uid, day, "audio_reward");
+          if (
+            ["CANCEL", "ERROR", "PAUSE", "MUTE"].includes(b.event) &&
+            ads.view(uid, p, now).status === "CANCELLED"
+          )
+            mark(uid, day, "audio_stop");
+          break;
+        case "block":
+          check(idMarket && typeof b.target === "string");
+          run(
+            "insert or ignore into blocked select ?,owner from comments where id=? and owner<>?",
+            uid,
+            b.target,
+            uid,
+          );
+          break;
         case "watch":
         case "region":
         case "offer":
@@ -188,7 +240,10 @@ export function game(file = ":memory:") {
         case "attack":
         case "defend":
         case "dispel":
+          if (idMarket)
+            check(["region", "attack", "defend", "dispel"].includes(op));
           live.action(uid, p, b, now, add, dolls);
+          if (op === "defend") mark?.(uid, day, "defend");
           break;
         case "join":
           check(side === 0 || side === 1);
@@ -243,7 +298,7 @@ export function game(file = ":memory:") {
           const x = pool[randomInt(pool.length)];
           p.copy = {
             // Only the owner may match this copy to a tab-local face.
-            ...(x.owner === uid ? { ownSource: x.id } : {}),
+            ...(!idMarket && x.owner === uid ? { ownSource: x.id } : {}),
             m: x.m,
             tags: x.tags,
             id: randomUUID(),
@@ -264,7 +319,10 @@ export function game(file = ":memory:") {
           const c = Math.min(n.left, b.count);
           judgment = live.strike(uid, p, b, now, 1, c);
           n.left -= c;
-          if (p.copy.n.every((x) => !x.left)) p.clean++;
+          if (p.copy.n.every((x) => !x.left)) {
+            p.clean++;
+            mark?.(uid, day, "restore");
+          }
           run("update seasons set blue=blue+? where w=?", c, w);
           break;
         }
@@ -275,6 +333,7 @@ export function game(file = ":memory:") {
           );
           check(
             typeof b.body === "string" &&
+              (!idMarket || ID.cheers.includes(b.body)) &&
               b.body.trim() &&
               b.body.length <= r.commentLimit &&
               !/https?:|@|\d{3}|죽여|씨발/.test(b.body),
@@ -304,7 +363,7 @@ export function game(file = ":memory:") {
             p.hide.push(b.target);
           break;
         case "begin":
-          check(["ad", "expand", "extra"].includes(b.kind));
+          check(!idMarket && ["ad", "expand", "extra"].includes(b.kind));
           check(b.kind !== "ad" || r.mockAds, "광고가 없습니다");
           run(
             "update events set status='cancelled' where owner=? and status='pending'",
@@ -354,6 +413,14 @@ export function game(file = ":memory:") {
         default:
           check(false);
       }
+      if (mark) {
+        if (op === "join") mark(uid, day, "join");
+        if (hit) {
+          mark(uid, day, "play");
+          if (op === "hit") mark(uid, day, "hit");
+          if (judgment.success) mark(uid, day, "rhythm");
+        }
+      }
       for (const x of dolls.filter(
         (x) => !compact || (op === "hit" && x === d),
       ))
@@ -387,13 +454,22 @@ export function game(file = ":memory:") {
     const counts = r.quotas.map(() => 0);
     for (const x of entries(w)) counts[x.tags[3]]++;
     const comments = all(
-      "select id,side,body,owner=? as mine from comments where reported=0 order by rowid desc limit 100",
+      `select id,side,body,owner=? as mine from comments where reported=0 ${idMarket ? "and owner not in (select other from blocked where owner=?)" : ""} order by rowid desc limit 100`,
       uid,
+      ...(idMarket ? [uid] : []),
     ).filter((x) => !p.hide.includes(x.id));
     return {
       ...p,
       ...live.pulse(uid, p, now),
       trial,
+      ...(idMarket
+        ? {
+            theme: ID.theme(w),
+            cheers: ID.cheers,
+            audio: ads.view(uid, p, now),
+            rentals: loans.view(uid, p, now, end),
+          }
+        : {}),
       profile: live.profile(uid),
       ranks:
         b.op === "state" && b.span ? live.ranks(uid, w, b.span) : undefined,
@@ -405,13 +481,15 @@ export function game(file = ":memory:") {
     };
   }
   function maintain(now) {
-    const { week } = period(now);
+    const { week } = period(now, market);
     for (const { w } of all(
       "select w from seasons where w<? and result is null",
       week,
     ))
       settle(w);
     live.maintain(week, now);
+    loans?.maintain(now);
+    ads?.maintain(now);
     run("delete from actions where stamp<?", now - 7 * dayMs);
     run("delete from seasons where w<?", week - 1);
     run("delete from events where w<?", week - 1);
@@ -423,6 +501,12 @@ export function game(file = ":memory:") {
   }
   function erase(uid) {
     live.erase(uid);
+    loans?.erase(uid);
+    ads?.erase(uid);
+    if (idMarket) {
+      run("delete from beta_milestones where owner=?", uid);
+      run("delete from blocked where owner=? or other=?", uid, uid);
+    }
     for (const table of [
       "actions",
       "dolls",

@@ -1,4 +1,6 @@
-import { chart } from "./chart.js";
+import { chart as schedule } from "./chart.js";
+import { idMode } from "./locale.js";
+export const chart = (now) => schedule(now, idMode ? 7 : 9);
 let offset = Date.now() - performance.now(),
   context,
   gain,
@@ -83,7 +85,7 @@ export async function music(enabled, volume) {
   source.start(0, chart(now).position / 1000);
 }
 export const strip = `<section class="rhythm">
-<div class="row"><span id="track"></span><strong id="grade">금빛 선에 맞춰 인형을 누르세요</strong></div>
+<div class="row"><span id="track"></span><strong id="grade">${idMode ? "Ketuk tepat di garis emas" : "금빛 선에 맞춰 인형을 누르세요"}</strong></div>
 <div class="lane" aria-hidden="true"><div class="dots"></div><i class="tap-mark"></i></div>
 <div id="chorus"></div><div id="mission"></div></section>`;
 function frame() {

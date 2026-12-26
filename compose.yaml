@@ -5,6 +5,8 @@ services:
     environment:
       SECURE_COOKIE: "1"
       TRIAL_REWARDS: ${TRIAL_REWARDS:-1}
+      ENABLE_ID: ${ENABLE_ID:-0}
+      ID_TEST_AUDIO: ${ID_TEST_AUDIO:-1}
       DB: ${GAME_DB:-/data/game.sqlite}
       BACKUP_DIR: /backups
     volumes:

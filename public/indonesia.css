@@ -1,0 +1,238 @@
+:root {
+  --serif: "Trebuchet MS", system-ui, sans-serif;
+  --red: #964139;
+  --blue: #066b73;
+  --ink: #2e2851;
+  --edge: #d8d5e4;
+  --paper: #fffdf9;
+  word-break: normal;
+  font:
+    15px/1.5 system-ui,
+    sans-serif;
+}
+body {
+  background:
+    radial-gradient(ellipse at 20% 30%, #ffe8cba1, transparent 55%),
+    radial-gradient(ellipse at 80% 60%, #c6f2edac, transparent 65%), #f7f5fb;
+}
+header {
+  background: #fffdfaaf;
+}
+.brand {
+  letter-spacing: -1px;
+  font-size: 24px;
+  gap: 9px;
+  font-weight: 850;
+}
+.brand .icon {
+  background: #44376d;
+  color: #ffd482;
+  border-radius: 12px;
+}
+nav {
+  gap: 26px;
+}
+nav button,
+small,
+footer,
+.last,
+.timer,
+#news:not(:empty) {
+  color: #635f76;
+}
+nav .on {
+  color: #493887;
+}
+.btn,
+input,
+select,
+.tools button,
+.round {
+  background: white;
+}
+.btn,
+.cta {
+  font-weight: 650;
+}
+.panel,
+dialog,
+.gate {
+  border-color: var(--edge);
+  box-shadow: 0 8px 24px #21173f0a;
+  overflow-wrap: anywhere;
+}
+dialog label select {
+  margin-bottom: 6px;
+}
+dialog .round {
+  flex: none;
+}
+dialog h2 {
+  line-height: 1.15;
+}
+dialog .row h2 {
+  margin: 0;
+}
+dialog .row:first-child {
+  margin-bottom: 12px;
+}
+.extras {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.extras .btn {
+  background: #f2edfc;
+  border-color: #ded4f5;
+  color: #4d3984;
+}
+.season {
+  background: linear-gradient(101deg, #fff1e4, #fffdfa 40% 60%, #e5f8f6);
+}
+.season .center {
+  letter-spacing: -0.5px;
+}
+.track i {
+  background: linear-gradient(90deg, #ae4561, #f5804f);
+}
+.track {
+  background: linear-gradient(90deg, #2aaaa7, #077485);
+}
+.copy h2 {
+  letter-spacing: -1px;
+  font-weight: 850;
+  line-height: 1.1;
+}
+.copy p {
+  margin-top: 7px;
+}
+.cta {
+  background: linear-gradient(#ce5543, #9b314b);
+  border-color: #ffa66c;
+}
+.cool .cta {
+  background: linear-gradient(#118e91, #00607a);
+  border-color: #a2eddf;
+}
+.hit .cta {
+  gap: 6px;
+}
+.hit .cta:before,
+.hit .cta:after {
+  margin: 0 2%;
+}
+.hit strong {
+  font-family: var(--serif);
+  letter-spacing: -0.5px;
+}
+.stage {
+  left: auto;
+  right: 6%;
+  top: 4%;
+}
+.rhythm {
+  background: linear-gradient(105deg, #211c41, #32325e);
+  color: #f5f4ff;
+}
+#track {
+  white-space: nowrap;
+}
+#grade {
+  text-align: right;
+}
+@media (max-width: 945px) {
+  nav {
+    gap: 12px;
+    font-size: 13px;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .brand {
+    font-size: 20px;
+  }
+  .brand .icon {
+    width: 31px;
+    height: 31px;
+  }
+  .copy {
+    padding-inline: 5%;
+  }
+}
+@media (max-width: 760px) and (min-width: 721px) {
+  nav {
+    gap: 8px;
+  }
+  .tools button {
+    width: 32px;
+    height: 32px;
+  }
+}
+@media (max-width: 720px) {
+  nav {
+    gap: 0;
+    justify-content: space-between;
+  }
+  .season .center {
+    justify-content: space-between;
+  }
+  .cta:before,
+  .cta:after {
+    margin: 0;
+  }
+  .stage {
+    font-size: 11px;
+  }
+}
+@media (max-width: 390px) {
+  nav,
+  .timer {
+    font-size: 11px;
+  }
+  .brand {
+    font-size: 17px;
+    gap: 4px;
+  }
+  .tools button {
+    width: 32px;
+    height: 32px;
+  }
+  .season .center {
+    font-size: 14px;
+  }
+  .balance b {
+    font-size: 12px;
+  }
+  .balance .icon {
+    width: 14px;
+  }
+  .hit .cta {
+    font-size: 14px;
+  }
+  dialog {
+    padding: 15px;
+  }
+  .levels label {
+    font-size: 13px;
+  }
+}
+.btn.primary {
+  background: var(--ink);
+  color: white;
+}
+dialog:has(#preview) label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+dialog:has(#preview) label select {
+  min-width: 0;
+}
+dialog:has(#preview) input {
+  margin: 2px 0 14px;
+}
+#preview {
+  overflow-wrap: anywhere;
+}

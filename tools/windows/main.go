@@ -49,9 +49,9 @@ func run() error {
 
 func main() {
 	if edition == "server" {
-		fmt.Println("인연록 2.4 시제품 · 초대 서버를 준비합니다.")
+		fmt.Println("인연록 2.5 시제품 · 초대 서버를 준비합니다.")
 	} else {
-		fmt.Println("인연록 2.4 시제품 · 로컬 게임을 준비합니다.")
+		fmt.Println("인연록 2.5 시제품 · 로컬 게임을 준비합니다.")
 	}
 	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, "게임을 시작하지 못했습니다.", err)

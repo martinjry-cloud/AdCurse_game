@@ -1,5 +1,4 @@
-import { clock, unlock } from "./rhythm.js";
-import { chart } from "./chart.js";
+import { clock, unlock, chart } from "./rhythm.js";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 export const contactMs = 32;

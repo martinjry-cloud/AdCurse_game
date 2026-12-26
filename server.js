@@ -3,16 +3,82 @@ import { readFileSync } from "node:fs";
 import { openDB, authenticate, login, logout, lifetime } from "./access.js";
 import { game } from "./game.js";
 import { rules } from "./rules.js";
+import { KR, ID, idFile } from "./markets.js";
+import { idError } from "./public/locale.js";
+import { join } from "node:path";
 import { daily } from "./backup.js";
 process.umask(0o077);
-const db = openDB();
-const act = game(db);
+function service(market) {
+  const db = market === ID ? openDB(idFile(), ID) : openDB();
+  return { db, act: game(db, market), market };
+}
+const korea = service(KR);
+let indonesia;
+const services = [korea];
 const secureDefault = process.env.SECURE_COOKIE === "1";
 const attempts = new Map();
 function sweep() {
-  act(null, null);
-  db.prepare("delete from sessions where expires<=?").run(Date.now());
+  for (const { db, act } of services) {
+    act(null, null);
+    db.prepare("delete from sessions where expires<=?").run(Date.now());
+  }
 }
+const renders = ["red", "blue"].flatMap((side) =>
+  rules.materials.map((_, i) => side + i + ".webp"),
+);
+const files = Object.fromEntries(
+  [
+    "index.html",
+    "style.css",
+    "app.js",
+    "locale.js",
+    "ads.js",
+    "rentals.js",
+    "indonesia.css",
+    "fantasy.css",
+    "chart.js",
+    "rhythm.js",
+    ...Array.from({ length: 10 }, (_, i) => "music/" + i + ".mp3"),
+    "art.js",
+    "portrait.js",
+    "feedback.js",
+    "sound.js",
+    "altar.webp",
+    "pond.webp",
+    ...["red", "blue"].flatMap((side) =>
+      ["left", "right"].map((dir) => "cord-" + side + "-" + dir + ".webp"),
+    ),
+    ...renders,
+  ].map((x) => ["/" + x, readFileSync("public/" + x)]),
+);
+const html = files["/index.html"].toString();
+// Explicit startup option or the operator's local console. Never an HTTP action.
+export function enableIndonesia() {
+  if (indonesia) return indonesia.db;
+  indonesia = service(ID);
+  services.push(indonesia);
+  files["/index.html"] = Buffer.from(
+    html.replace('<html lang="ko">', '<html lang="ko" data-indonesia>'),
+  );
+  files["/id"] = Buffer.from(
+    html
+      .replace('lang="ko"', 'lang="id-ID"')
+      .replace(
+        /<title>.*?<\/title>/,
+        "<title>Boneka Apes · Hoki vs Apes</title>",
+      )
+      .replace(
+        "</head>",
+        '<link rel="stylesheet" href="/indonesia.css"><link rel="stylesheet" href="/fantasy.css"></head>',
+      )
+      .replace(
+        /<footer>[^]*?<\/footer>/,
+        "<footer>Ini permainan fiksi. Tidak memengaruhi nasib orang atau peristiwa nyata. · Uji terbatas v2.5</footer>",
+      ),
+  );
+  return indonesia.db;
+}
+if (process.env.ENABLE_ID === "1") enableIndonesia();
 sweep();
 let backupFailed = false;
 if (process.env.BACKUP_DIR) {
@@ -21,7 +87,13 @@ if (process.env.BACKUP_DIR) {
     if (running) return;
     running = true;
     try {
-      await daily(db, process.env.BACKUP_DIR);
+      for (const { db, market } of services) {
+        const dir =
+          market === ID
+            ? join(process.env.BACKUP_DIR, "ID")
+            : process.env.BACKUP_DIR;
+        await daily(db, dir, Date.now(), market.offset);
+      }
       backupFailed = false;
     } catch {
       backupFailed = true;
@@ -41,29 +113,6 @@ setInterval(() => {
   }
 }, 60000).unref();
 setInterval(() => attempts.clear(), 60000).unref();
-const renders = ["red", "blue"].flatMap((side) =>
-  rules.materials.map((_, i) => side + i + ".webp"),
-);
-const files = Object.fromEntries(
-  [
-    "index.html",
-    "style.css",
-    "app.js",
-    "chart.js",
-    "rhythm.js",
-    ...Array.from({ length: 10 }, (_, i) => "music/" + i + ".mp3"),
-    "art.js",
-    "portrait.js",
-    "feedback.js",
-    "sound.js",
-    "altar.webp",
-    "pond.webp",
-    ...["red", "blue"].flatMap((side) =>
-      ["left", "right"].map((dir) => "cord-" + side + "-" + dir + ".webp"),
-    ),
-    ...renders,
-  ].map((x) => ["/" + x, readFileSync("public/" + x)]),
-);
 export async function handleRequest(
   req,
   res,
@@ -71,7 +120,9 @@ export async function handleRequest(
   secure = secureDefault,
 ) {
   const route = req.url.split("?")[0];
-  const path = route === "/" ? "/index.html" : route;
+  const path = route === "/" ? "/index.html" : route === "/id/" ? "/id" : route;
+  const isID = path === "/api/id";
+  const target = isID ? indonesia : korea;
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "no-store");
   res.setHeader(
@@ -83,7 +134,8 @@ export async function handleRequest(
   if (path === "/healthz") {
     try {
       if (backupFailed) throw Error();
-      db.prepare("select count(*) from invites").get();
+      for (const { db } of services)
+        db.prepare("select count(*) from invites").get();
       res.end("ok");
     } catch {
       res.writeHead(503);
@@ -102,23 +154,29 @@ export async function handleRequest(
     }
     res.setHeader(
       "Content-Type",
-      { css: "text/css", html: "text/html", js: "text/javascript" }[
-        path.split(".").pop()
-      ] + "; charset=utf-8",
+      {
+        "/id": "text/html",
+        css: "text/css",
+        html: "text/html",
+        js: "text/javascript",
+      }[path.split(".").pop()] + "; charset=utf-8",
     );
     return res.end(files[path]);
   }
   if (
-    path != "/api" ||
+    !target ||
+    (!isID && path !== "/api") ||
     req.method !== "POST" ||
     req.headers["content-type"] !== "application/json"
   ) {
     res.writeHead(404);
     return res.end();
   }
+  const { db, act, market } = target;
   res.setHeader("Content-Type", "application/json");
   try {
     const fail = (status, error) => {
+      if (isID) error = idError(error);
       res.writeHead(status);
       res.end(JSON.stringify({ error }));
     };
@@ -137,7 +195,8 @@ export async function handleRequest(
     const body = JSON.parse(buf);
     if (!body || typeof body.op !== "string")
       return fail(400, "올바른 요청이 아닙니다");
-    const cookieName = secure ? "__Host-inyeon" : "inyeon";
+    const cookieName =
+      (secure ? "__Host-inyeon" : "inyeon") + (isID ? "-id" : "");
     const session = req.headers.cookie
       ?.split(/; */)
       .find((x) => x.startsWith(cookieName + "="))
@@ -155,7 +214,7 @@ export async function handleRequest(
     if (localPlayer && ["login", "logout"].includes(body.op))
       return fail(400, "로컬 모드에서는 로그인하지 않습니다");
     if (body.op === "login") {
-      const ip = req.socket.remoteAddress;
+      const ip = market.code + "/" + req.socket.remoteAddress;
       if ((attempts.get(ip) || 0) >= 100)
         return fail(429, "잠시 후 다시 시도하세요");
       const result = login(db, body.code);
@@ -166,7 +225,11 @@ export async function handleRequest(
       cookie(result.session);
       return res.end('{"ok":true}');
     }
-    const player = localPlayer ?? authenticate(db, session);
+    const player = localPlayer
+      ? isID
+        ? "solo-id"
+        : localPlayer
+      : authenticate(db, session);
     if (!player) return fail(401, "초대 코드로 입장해 주세요");
     // A different tab may have replaced the session after this page loaded.
     if (body.account !== undefined || body.op === "erase") {
@@ -194,7 +257,15 @@ export async function handleRequest(
           : {
               ...data,
               solo: !!localPlayer,
-              rules: { ...rules, mockAds: false },
+              market: {
+                code: market.code,
+                zone: market.zone,
+                locale: market.locale,
+                art: market.art,
+                review: market.review,
+                version: market.version,
+              },
+              rules: { ...market.rules, mockAds: false },
             },
       ),
     );
@@ -204,15 +275,16 @@ export async function handleRequest(
       res.writeHead(status);
       return res.end(
         JSON.stringify({
-          error:
-            status === 503
+          error: isID
+            ? "Coba lagi sebentar."
+            : status === 503
               ? "잠시 후 다시 시도해 주세요"
               : "요청을 확인해 주세요",
         }),
       );
     }
     res.writeHead(400);
-    res.end(JSON.stringify({ error: e.message }));
+    res.end(JSON.stringify({ error: isID ? idError(e.message) : e.message }));
   }
 }
 

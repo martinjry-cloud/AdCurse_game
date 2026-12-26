@@ -1,13 +1,18 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { rules, trial as t } from "./rules.js";
-import { chart } from "./public/chart.js";
+import { KR, ID } from "./markets.js";
+import { chart as schedule } from "./public/chart.js";
 
 function requireValid(value, message = "진행할 수 없는 요청입니다") {
   if (!value) throw Error(message);
 }
 
 // All mutations run inside the same immediate transaction as the doll action.
-export function arena(db) {
+export function arena(db, market = KR) {
+  const { rules, trial: t } = market;
+  const chart = (now) => schedule(now, market.offset);
+  const idMarket = market === ID;
+  if (idMarket)
+    db.exec("CREATE TABLE IF NOT EXISTS shared_alias(owner TEXT PRIMARY KEY)");
   db.exec(`
  CREATE TABLE IF NOT EXISTS profiles(owner TEXT PRIMARY KEY,nick TEXT UNIQUE,region INTEGER);
  CREATE TABLE IF NOT EXISTS records(w INTEGER,owner TEXT,side INTEGER,raw INTEGER DEFAULT 0,points INTEGER DEFAULT 0,notes INTEGER DEFAULT 0,accuracy INTEGER DEFAULT 0,perfect INTEGER DEFAULT 0,best INTEGER DEFAULT 0,peak INTEGER DEFAULT 0,rapid INTEGER DEFAULT 0,PRIMARY KEY(w,owner,side));
@@ -26,13 +31,14 @@ export function arena(db) {
     let row = one("select nick,region from profiles where owner=?", uid);
     while (!row) {
       const nick =
-        ["달빛", "새벽", "여울", "노을", "별빛", "안개"][randomInt(6)] +
-        randomInt(10000, 100000);
+        market.names[randomInt(market.names.length)] + randomInt(10000, 100000);
       if (
         run("insert or ignore into profiles values(?,?,0)", uid, nick).changes
       )
         row = { nick, region: 0 };
     }
+    if (idMarket)
+      row.publish = !!one("select 1 from shared_alias where owner=?", uid);
     return row;
   }
   function tick(w, now) {
@@ -103,11 +109,12 @@ export function arena(db) {
     const region = profile(uid).region;
     let points = 0,
       notes = 0,
+      success = false,
       accuracy = 0,
       perfect = 0,
       best = 0,
       combo = 0,
-      grade = "일반",
+      grade = idMarket ? "Biasa" : "일반",
       rapid = 0;
     for (let i = 0; i < count; i++) {
       const stamp = b.times?.[i];
@@ -150,6 +157,7 @@ export function arena(db) {
         combo,
       );
       if (index < 3) {
+        success = true;
         const players = all(
           "select owner,side from beats where beat=? and pct>=65",
           beat,
@@ -188,7 +196,7 @@ export function arena(db) {
       uid,
       side,
     );
-    return { grade, combo, points };
+    return { grade, combo, points, ...(idMarket ? { success } : {}) };
   }
   function pulse(uid, p, now) {
     const broadcast = chart(now);
@@ -237,6 +245,22 @@ export function arena(db) {
       +(span === "all"),
       w - (span === "last" ? 1 : 0),
     );
+    if (idMarket) {
+      // No stable anonymous identifier leaves the server. Both sides of one
+      // player still group together for this ranking snapshot.
+      const published = new Set(
+        all("select nick from profiles join shared_alias using(owner)").map(
+          (x) => x.nick,
+        ),
+      );
+      const labels = new Map();
+      for (const row of rows) {
+        if (published.has(row.nick)) continue;
+        if (!labels.has(row.nick))
+          labels.set(row.nick, "Anonim " + (labels.size + 1));
+        row.nick = labels.get(row.nick);
+      }
+    }
     return {
       rows,
       history: all("select * from history order by w desc limit 12"),
@@ -267,6 +291,15 @@ export function arena(db) {
     if (op === "region") {
       requireValid(Number.isInteger(index) && t.regions[index]);
       profile(uid);
+      if (idMarket) {
+        requireValid(typeof b.publish === "boolean");
+        run(
+          b.publish
+            ? "insert or ignore into shared_alias values(?)"
+            : "delete from shared_alias where owner=?",
+          uid,
+        );
+      }
       run("update profiles set region=? where owner=?", index, uid);
       run("update beats set region=0 where owner=?", uid);
       return;
@@ -403,6 +436,7 @@ export function arena(db) {
     }
   }
   function erase(uid) {
+    if (idMarket) run("delete from shared_alias where owner=?", uid);
     for (const table of ["profiles", "records", "beats", "defenders", "prizes"])
       run("delete from " + table + " where owner=?", uid);
   }

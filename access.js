@@ -1,8 +1,15 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-export function openDB(file = process.env.DB || "game.sqlite") {
+import { KR, checkMarket } from "./markets.js";
+export function openDB(file = process.env.DB || "game.sqlite", market = KR) {
   const db = new DatabaseSync(file);
+  try {
+    checkMarket(db, market, true);
+  } catch (e) {
+    db.close();
+    throw e;
+  }
   db.exec(`PRAGMA busy_timeout=5000;
     PRAGMA journal_mode=WAL;
     CREATE TABLE IF NOT EXISTS invites(

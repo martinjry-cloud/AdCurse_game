@@ -1,0 +1,138 @@
+/* FANTASY_SAFE. Only the Indonesian page mounts this illustrated bay. */
+.bay {
+  --sky: #20194c;
+  --mid: #8366b6;
+  --horizon: #ffb573;
+  --ridge: #49386d;
+  --city: #392d5b;
+  --shore: #201b40;
+  --sea: #433a70;
+  --glint: #ffd883;
+  background: linear-gradient(
+    var(--sky),
+    var(--mid) 20%,
+    var(--horizon) 33%,
+    var(--sea) 42%
+  );
+}
+.bay.dawn {
+  --sky: #0f3156;
+  --mid: #2395a6;
+  --horizon: #b4f2cb;
+  --ridge: #266880;
+  --city: #13536d;
+  --shore: #092d49;
+  --sea: #0b657e;
+  --glint: #9ffff5;
+}
+.theme-light .bay.dusk {
+  --sky: #505fa8;
+  --mid: #f29286;
+  --horizon: #ffe395;
+  --ridge: #cb6471;
+  --city: #7a4075;
+  --sea: #75589d;
+}
+.theme-light .bay.dawn {
+  --sky: #107eb3;
+  --mid: #4acacb;
+  --horizon: #fff3be;
+  --ridge: #46a49a;
+  --city: #127c82;
+  --sea: #13a49c;
+}
+.bay .sun {
+  position: absolute;
+  top: 16%;
+  left: 70%;
+  width: 16%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: linear-gradient(#fffee5, var(--glint));
+  box-shadow:
+    0 0 44px 14px var(--glint),
+    0 0 0 11px #fff6c824,
+    0 0 0 23px #ffefcc20;
+}
+.bay .coast {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.bay .paper-plane {
+  position: absolute;
+  left: 86%;
+  top: 12%;
+  width: 8%;
+  transform-origin: center top;
+  animation: pendulum 4s ease-in-out infinite alternate;
+}
+.bay .haze {
+  background: radial-gradient(
+    ellipse 48% 23% at 56% 21%,
+    var(--glint),
+    transparent
+  );
+  opacity: 0.55;
+}
+.bay::after {
+  background: linear-gradient(transparent 49%, #0c10347a 62%, #0c0f2cf0 79%);
+}
+.bay.dawn::after {
+  background: linear-gradient(transparent 49%, #0734497a 62%, #081936f2 79%);
+}
+.card[data-phase="curse"] .bay .haze {
+  opacity: 0.96;
+}
+.card[data-phase="clear"] .bay.dawn {
+  filter: brightness(1.18);
+}
+.bay .lights i {
+  width: 4px;
+  background: #fffbd5;
+  box-shadow: 0 0 10px 3px var(--glint);
+  animation: firefly 5s ease-in-out infinite alternate;
+}
+:lang(id-ID) .effects .quote,
+:lang(id-ID) .effects .streak {
+  color: #201a45;
+  background: #fff2bf;
+  box-shadow: 0 3px 0 #261d459c;
+}
+:lang(id-ID) .cool .effects .streak {
+  background: #b0ffec;
+}
+:lang(id-ID) .effects .streak {
+  translate: 0;
+  font-size: 12px;
+}
+:lang(id-ID) .effects .quote {
+  white-space: normal;
+  width: max-content;
+  max-width: 88%;
+  text-align: center;
+}
+.rental-ember .figure .ember,
+.rental-mint .figure .mint,
+.rental-violet .figure .violet {
+  display: inline;
+}
+.rental-ember .effects .chip:not(.petal) {
+  background: linear-gradient(#ff642a, #ffe072 60%, white);
+  box-shadow: 0 0 9px #ff8224;
+}
+.rental-ember .effects .petal {
+  color: #ffe06d;
+  text-shadow: 0 0 5px #ff8122;
+}
+.rental-mint .effects .impact {
+  border-color: #bdfff5;
+  box-shadow:
+    inset 0 0 21px #72ffcb,
+    0 0 12px #16f5b5,
+    0 0 0 8px #58ffb645;
+}
+.rental-violet .effects .tool {
+  filter: drop-shadow(0 0 2px #fff) drop-shadow(0 0 8px #b864ff);
+}

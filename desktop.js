@@ -51,13 +51,14 @@ try {
 const db = openDB();
 const first = !db.prepare("select 1 from invites limit 1").get();
 const owner = first ? issue(db) : null;
-const { handleRequest } = await import("./server.js");
+const { handleRequest, enableIndonesia } = await import("./server.js");
+let idDB = process.env.ENABLE_ID === "1" ? enableIndonesia() : null;
 handle = handleRequest;
 const log = console.log;
 function show(invite) {
   log("번호 " + invite.number + "  |  초대 코드  " + invite.code);
 }
-log("\n인연록 2.4 시제품  ·  지인 초대 서버");
+log("\n인연록 2.5 시제품  ·  지인 초대 서버");
 log("내 PC 전용 주소  " + address);
 log("기록과 백업  " + folder);
 if (owner) {
@@ -73,6 +74,9 @@ if (owner) {
 log("\n1  새 초대 코드 1개 발급    4  번호 목록    B  지금 백업");
 log("2  인터넷으로 공유          3  공유 중지    0  서버 종료");
 log("R 번호  재발급    D 번호  폐기    예시  R 1");
+log("인도네시아판은 시작할 때마다 ID 입력 후 /id로 접속합니다.");
+log("ID 1 발급  ID 4 목록  ID R 번호 재발급  ID D 번호 폐기");
+log("공유 중에는 활성화한 두 판의 입장 화면이 함께 열립니다.");
 log(
   "코드는 한 사람에게 하나씩 전달하세요. 재발급·폐기 시 기존 로그인도 해제됩니다.",
 );
@@ -93,10 +97,15 @@ if (process.platform === "win32" && !process.argv.includes("--no-browser")) {
   open.on("error", () => log("브라우저에서 내 PC 전용 주소를 여세요."));
 }
 async function save() {
-  const file = join(backups, randomUUID() + ".sqlite");
   try {
-    await snapshot(db, file);
-    renameSync(file, join(backups, "latest.sqlite"));
+    for (const source of [db, idDB].filter(Boolean)) {
+      const file = join(backups, randomUUID() + ".sqlite");
+      await snapshot(source, file);
+      renameSync(
+        file,
+        join(backups, source === db ? "latest.sqlite" : "latest-id.sqlite"),
+      );
+    }
     log("최신 백업을 저장했습니다.");
   } catch (error) {
     log("백업 실패. 디스크 공간과 폴더 권한을 확인하세요.", error.code || "");
@@ -121,9 +130,21 @@ async function stop() {
 }
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stop);
 for await (const line of input) {
-  const command = line.trim().toUpperCase();
+  const raw = line.trim().toUpperCase();
+  const isID = /^ID(?:\s|$)/.test(raw);
+  const command = isID ? raw.slice(2).trim() : raw;
   const match = /^([RD])\s+([1-9]\d{0,8})$/.exec(command);
   try {
+    if (isID) {
+      if (!match && !["", "1", "4"].includes(command)) {
+        log("ID 1 발급  ID 4 목록  ID R 번호 재발급  ID D 번호 폐기");
+        continue;
+      }
+      idDB = enableIndonesia();
+      log("인도네시아판 · " + address + "/id");
+      if (!command) continue;
+    }
+    const target = isID ? idDB : db;
     if (command === "0") break;
     if (command === "2") {
       if (stopSharing) {
@@ -140,7 +161,7 @@ for await (const line of input) {
       if (stopSharing) stopSharing();
       else log("내 PC에서만 접속할 수 있습니다.");
     } else if (command === "4") {
-      const rows = db
+      const rows = target
         .prepare(
           "select number, digest is not null as active from invites order by number",
         )
@@ -150,12 +171,12 @@ for await (const line of input) {
         rows.map((r) => r.number + (r.active ? "" : "(폐기)")).join(", "),
       );
     } else if (command === "1" || match || command === "B") {
-      if (command === "1") show(issue(db));
+      if (command === "1") show(issue(target));
       if (match) {
         const number = Number(match[2]);
-        if (match[1] === "R") show(issue(db, number));
+        if (match[1] === "R") show(issue(target, number));
         else {
-          invalidate(db, number);
+          invalidate(target, number);
           log(number + "번 초대 코드를 폐기했습니다.");
         }
       }

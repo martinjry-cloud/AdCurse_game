@@ -1,16 +1,23 @@
 import { openDB, issue, invalidate } from "./access.js";
+import { betaReport } from "./beta.js";
+import { chart } from "./public/chart.js";
 import { snapshot } from "./backup.js";
 import { existsSync, statSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { KR, ID, idFile, checkMarket } from "./markets.js";
 process.umask(0o077);
-const [cmd, id] = process.argv.slice(2);
-const file = process.env.DB || "game.sqlite";
+const args = process.argv.slice(2);
+const market = args[0] === "--id" ? ID : KR;
+if (market === ID) args.shift();
+const [cmd, id] = args;
+const file = market === ID ? idFile() : process.env.DB || "game.sqlite";
 
 function inspect(path) {
   if (!path || !existsSync(path))
     throw Error("검사할 DB 파일 경로를 확인하세요");
   const db = new DatabaseSync(path, { readOnly: true });
   try {
+    checkMarket(db, market);
     if (db.prepare("PRAGMA integrity_check").get().integrity_check !== "ok")
       throw Error("DB 무결성 검사 실패");
     const tables = new Set(
@@ -44,7 +51,7 @@ if (cmd !== "invite" && !existsSync(file))
   throw Error("DB 파일 경로를 확인하세요");
 const db = ["check", "backup", "preflight"].includes(cmd)
   ? inspect(file)
-  : openDB(file);
+  : openDB(file, market);
 switch (cmd) {
   case "invite": {
     const n = Number(id || 1);
@@ -132,6 +139,26 @@ switch (cmd) {
         .run(id).changes,
     );
     break;
+  case "beta": {
+    if (
+      market !== ID ||
+      !db
+        .prepare(
+          "select 1 from sqlite_schema where type='table' and name='beta_milestones'",
+        )
+        .get()
+    )
+      throw Error("인도네시아판을 먼저 실행하고 --id beta를 사용하세요");
+    const { totals, retention } = betaReport(
+      db,
+      chart(Date.now(), market.offset).day,
+    );
+    console.log("인도네시아판 · 누적 및 오늘의 참여 계정 수 (WIB)");
+    console.table(totals);
+    console.log("첫 타격·뽑기 기준 재방문 · 해당 날짜가 끝난 계정만 집계");
+    console.table(retention);
+    break;
+  }
   case "status":
     console.table(
       db
@@ -148,6 +175,6 @@ switch (cmd) {
     break;
   default:
     console.log(
-      "node admin.js invite N | list | revoke N | reissue N | reports | remove ID | restore ID | status | backup FILE | check | preflight FILE",
+      "node admin.js [--id] invite N | list | revoke N | reissue N | reports | remove ID | restore ID | status | --id beta | backup FILE | check | preflight FILE",
     );
 }

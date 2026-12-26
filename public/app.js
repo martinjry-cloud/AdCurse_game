@@ -1,8 +1,20 @@
+import { idMode, txt } from "./locale.js";
+import { openAudio } from "./ads.js";
+import { openRentals } from "./rentals.js";
 import { strip, clock, sample, unlock, music } from "./rhythm.js";
 import { openPortrait } from "./portrait.js";
 import { setEffectsVolume } from "./sound.js";
 import { strike, confirmed, nextReaction } from "./feedback.js";
 import { landscape, doll, nailLength, shaftPath } from "./art.js";
+const endpoint = idMode ? "/api/id" : "/api";
+const locale = idMode ? "id-ID" : "ko-KR";
+const switcher = idMode
+  ? '<a class="market" href="/" lang="ko">한국판</a>'
+  : document.documentElement.hasAttribute("data-indonesia")
+    ? '<a class="market" href="/id" lang="id">Indonesia</a>'
+    : "";
+const brand = txt("인연록");
+let audioFocus = false;
 const $ = (s) => document.querySelector(s),
   main = $("main"),
   modal = $("dialog");
@@ -30,8 +42,8 @@ const esc = (t) =>
     .replaceAll(">", "&gt;");
 const btn = (a, label, c = "", disabled = false) =>
   `<button data-a="${a}" class="btn ${c}" ${disabled ? "disabled" : ""}>${label}</button>`;
-const names = ["저주술사", "정화의 사도"],
-  titles = ["저주인형", "정화의 사도"];
+const names = [txt("저주술사"), txt("정화의 사도")],
+  titles = [txt("저주인형"), txt("정화의 사도")];
 const uuid = () =>
   Array.from(crypto.getRandomValues(new Uint32Array(4)), (x) =>
     x.toString(16).padStart(8, "0"),
@@ -66,11 +78,11 @@ const hits = (d) => d.n.reduce((a, n) => a + n.h, 0);
 const verdict = (x) =>
   x
     ? x.red === x.blue
-      ? "균형의 날"
+      ? txt("균형의 날")
       : x.red > x.blue
-        ? "저주의 날"
-        : "정화의 날"
-    : "아직 결산 기록이 없습니다";
+        ? txt("저주의 날")
+        : txt("정화의 날")
+    : txt("아직 결산 기록이 없습니다");
 function toast(t) {
   clearTimeout(toastTimer);
   $("[role=status]").textContent = t;
@@ -98,7 +110,7 @@ async function api(op, data = {}) {
   for (let attempt = 0; ; attempt++) {
     try {
       const start = performance.now();
-      res = await fetch("/api", {
+      res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         keepalive: true,
@@ -112,26 +124,27 @@ async function api(op, data = {}) {
     } catch {
       if (batch) {
         reconnecting = true;
-        $("#grade").textContent = "연결 복구 중 · 이 화면을 유지해 주세요";
+        $("#grade").textContent = txt("연결 복구 중 · 이 화면을 유지해 주세요");
         await waitForConnection(Math.min(5000, 400 * 2 ** attempt));
         continue;
       }
       if (attempt || op !== "state")
-        throw Error("연결을 확인한 후 다시 시도해 주세요.");
+        throw Error(txt("연결을 확인한 후 다시 시도해 주세요."));
     }
   }
   if (res.status === 401 && op !== "login") {
     gate();
-    throw Error("초대 코드로 입장해 주세요");
+    throw Error(txt("초대 코드로 입장해 주세요"));
   }
   if (res.status === 409) location.reload();
   if (a.error) {
-    if (a.error.startsWith("새 시즌")) location.reload();
+    if (a.error.startsWith("새 시즌") || a.error.startsWith("Musim berganti"))
+      location.reload();
     throw Error(a.error);
   }
   if (["login", "logout", "erase"].includes(op)) return;
   if (batch && reconnecting) {
-    $("#grade").textContent = "연결 복구 · 기록 확인 완료";
+    $("#grade").textContent = txt("연결 복구 · 기록 확인 완료");
   }
   if (a.compact) {
     s = { ...s, ...a };
@@ -145,9 +158,17 @@ async function api(op, data = {}) {
   }
   s = a;
   r = a.rules;
+  if (idMode)
+    for (const item of s.rentals.items)
+      document.body.classList.toggle(
+        "rental-" + item.id,
+        s.rentals.active.includes(item.id),
+      );
   return id;
 }
 function gate() {
+  for (const item of s?.rentals?.active || [])
+    document.body.classList.remove("rental-" + item);
   portrait = null;
   if (modal.open) modal.close();
   s = null;
@@ -160,20 +181,24 @@ function gate() {
   $("#bar").innerHTML =
     '<div class="brand">' +
     icon("logo") +
-    "인연록</div><small>비공개 테스트</small>";
+    brand +
+    "</div><small>" +
+    (idMode ? "Uji terbatas" : "비공개 테스트") +
+    "</small>" +
+    switcher;
   main.innerHTML = `<section class="gate">
     <div class="gate-scene">${landscape(0)}${doll({ m: 0, n: [] }, 0, "intro", 0.045)}</div>
     <form id="entry">
-      <h1>의식의 뜰</h1>
-      <p>인형에 못을 박거나, 누군가의 인형에서 못을 뽑아 정화해 보세요.</p>
-      <label for="code">개인 초대 코드</label>
-      <input id="code" required type="password" autocomplete="current-password" maxlength="64" placeholder="전달받은 코드를 붙여넣으세요">
-      <button class="cta" type="submit">입장하기</button>
+      <h1>${idMode ? "Hoki vs Apes" : txt("의식의 뜰")}</h1>
+      <p>${txt("인형에 못을 박거나, 누군가의 인형에서 못을 뽑아 정화해 보세요.")}</p>
+      <label for="code">${txt("개인 초대 코드")}</label>
+      <input id="code" required type="password" autocomplete="current-password" maxlength="64" placeholder="${txt("전달받은 코드를 붙여넣으세요")}">
+      <button class="cta" type="submit">${txt("입장하기")}</button>
       <div id="warning" role="alert"></div>
-      <small>같은 코드로 다시 입장하면 이어서 플레이할 수 있습니다. 다른 사람에게 코드를 공유하지 마세요.</small>
-      <details><summary>테스트 및 개인정보 안내</summary>
-        <p>실제 광고와 결제는 없습니다. 도구함의 보상은 게임 테스트용입니다. 로그인 쿠키는 7일간 유지됩니다. 초대 번호에 연결된 플레이 기록과 게시글을 서버에 저장합니다. 자동 별명과 선택 지역, 순위, 진영, 게시글은 참여자에게 공개됩니다. 주간 순위와 누적 기록은 참여 종료까지 보관합니다. 실명이나 연락처는 입력하지 마세요.</p>
-        <p>내 얼굴 붙이기는 성인 본인용입니다. 사진은 이 탭에서만 표시되며 서버에 전송되지 않습니다. 비공개 메모는 현재 브라우저에만 남습니다. 주간 진행도와 게시글은 월요일 0시(한국 시간)에 초기화되고, 개인 결과는 다음 주까지 보관합니다. 설정에서 기록과 코드를 삭제할 수 있습니다. 자동 백업에는 최대 7일간 남을 수 있습니다. 문의는 초대장을 보낸 운영자에게 해 주세요.</p>
+      <small>${txt("같은 코드로 다시 입장하면 이어서 플레이할 수 있습니다. 다른 사람에게 코드를 공유하지 마세요.")}</small>
+      <details><summary>${txt("테스트 및 개인정보 안내")}</summary>
+        <p>${txt("실제 광고와 결제는 없습니다. 도구함의 보상은 게임 테스트용입니다. 로그인 쿠키는 7일간 유지됩니다. 초대 번호에 연결된 플레이 기록과 게시글을 서버에 저장합니다. 자동 별명과 선택 지역, 순위, 진영, 게시글은 참여자에게 공개됩니다. 주간 순위와 누적 기록은 참여 종료까지 보관합니다. 실명이나 연락처는 입력하지 마세요.")}</p>
+        <p>${txt("내 얼굴 붙이기는 성인 본인용입니다. 사진은 이 탭에서만 표시되며 서버에 전송되지 않습니다. 비공개 메모는 현재 브라우저에만 남습니다. 주간 진행도와 게시글은 월요일 0시(한국 시간)에 초기화되고, 개인 결과는 다음 주까지 보관합니다. 설정에서 기록과 코드를 삭제할 수 있습니다. 자동 백업에는 최대 7일간 남을 수 있습니다. 문의는 초대장을 보낸 운영자에게 해 주세요.")}</p>
       </details>
     </form></section>`;
   $("#entry").onsubmit = async (e) => {
@@ -194,12 +219,22 @@ function gate() {
 
 function bar() {
   $("#bar").innerHTML =
-    `<button class="brand" data-a="home">${icon("logo")}인연록</button><nav>${["home", "results", "board", "rank", "items"].map((x, i) => `<button data-a="${x}" class="${page === x || (!i && ["red", "blue"].includes(page)) ? "on" : ""}">${["의식의 뜰", "주간 결산", "게시판", "순위", "도구함"][i]}</button>`).join("")}</nav><div class="tools"><button data-a="sound" aria-label="소리 전환">${icon(!muted && (effects || backing) ? "sound" : "mute")}</button><button data-a="settings" aria-label="설정">${icon("settings")}</button></div>`;
+    `<button class="brand" data-a="home">${icon("logo")}${brand}</button><nav>${["home", "results", "board", "rank", "items"].map((x, i) => `<button data-a="${x}" class="${page === x || (!i && ["red", "blue"].includes(page)) ? "on" : ""}">${[txt("의식의 뜰"), txt("주간 결산"), txt("게시판"), txt("순위"), txt("도구함")][i]}</button>`).join("")}</nav><div class="tools">${page === "home" ? switcher : ""}<button data-a="sound" aria-label="${txt("소리 전환")}">${icon(!muted && (effects || backing) ? "sound" : "mute")}</button><button data-a="settings" aria-label="${txt("설정")}">${icon("settings")}</button></div>`;
 }
 function timer() {
   const t = $("#time");
   if (!t) return;
   const min = Math.max(0, Math.floor((s.end - clock()) / 60000));
+  if (idMode) {
+    t.textContent =
+      Math.floor(min / 1440) +
+      "h " +
+      (Math.floor(min / 60) % 24) +
+      "j " +
+      (min % 60) +
+      "m lagi";
+    return;
+  }
   t.textContent =
     Math.floor(min / 1440) +
     "일 " +
@@ -212,16 +247,16 @@ function season() {
   const score =
     s.red + s.blue ? Math.round((s.red / (s.red + s.blue)) * 100) : 50;
   const team = (i) =>
-    `<b class="${i ? "blue" : "red"}">${icon(i ? "lotus" : "hammer")}${names[i]} <strong>${i ? 100 - score : score}%</strong> <small>${(i ? s.blue : s.red).toLocaleString()} P</small></b>`;
-  return `<section class="panel season"><div class="center">이번 주 진영 대결 <span class="timer">${icon("clock")} <span id="time"></span></span></div><div class="balance">${team(0)}${team(1)}</div><div class="track"><i style="width:${score}%"></i></div></section>`;
+    `<b class="${i ? "blue" : "red"}">${icon(i ? "lotus" : "hammer")}${names[i]} <strong>${i ? 100 - score : score}%</strong> <small>${(i ? s.blue : s.red).toLocaleString(locale)} P</small></b>`;
+  return `<section class="panel season"><div class="center">${idMode ? s.theme.name : "이번 주 진영 대결"} <span class="timer">${icon("clock")} <span id="time"></span></span></div><div class="balance">${team(0)}${team(1)}</div><div class="track"><i style="width:${score}%"></i></div></section>`;
 }
 // Show the next available action before the player chooses today's side.
 function purificationPreview() {
   if (s.copy?.n.some((n) => n.left))
-    return ["남은 못을 뽑아 인형을 회복시켜 주세요", "정화 이어하기"];
+    return [txt("남은 못을 뽑아 인형을 회복시켜 주세요"), txt("정화 이어하기")];
   if (s.ready ?? s.counts.some(Boolean))
-    return ["복제본에서 못을 뽑아 인형을 회복시켜요", "정화 시작"];
-  return ["먼저 저주인형을 한 번 두드려 주세요", "정화 대기"];
+    return [txt("복제본에서 못을 뽑아 인형을 회복시켜요"), txt("정화 시작")];
+  return [txt("먼저 저주인형을 한 번 두드려 주세요"), txt("정화 대기")];
 }
 function home() {
   const [hint, action] = purificationPreview();
@@ -235,6 +270,7 @@ function home() {
           `<button class="card ${i ? "cool" : ""}" data-a="join:${i}">${landscape(i)}${doll(
             {
               m: i ? 2 : 0,
+              tags: idMode ? [s.theme.tag] : undefined,
               n: i
                 ? [
                     { t: 0, h: 10 },
@@ -245,10 +281,10 @@ function home() {
             i,
             "a",
             0.04,
-          )}<div class="copy"><h2>${title}</h2><p>${i ? hint : "인형을 눌러 못을 놓고 두드려 보세요"}</p><span class="cta">${icon(i ? "lotus" : "hammer")}<span>${i ? action : "저주 시작"}</span></span></div></button>`,
+          )}<div class="copy"><h2>${title}</h2><p>${i ? hint : txt("인형을 눌러 못을 놓고 두드려 보세요")}</p><span class="cta">${icon(i ? "lotus" : "hammer")}<span>${i ? action : txt("저주 시작")}</span></span></div></button>`,
       )
       .join("") +
-    `</div><button class="last" style="width:100%" data-a="results">${icon("trophy")} 지난주 결과　${verdict(s.prev)} ›</button>`
+    `</div><button class="last" style="width:100%" data-a="results">${icon("trophy")} ${txt("지난주 결과")}　${verdict(s.prev)} ›</button>`
   );
 }
 // Never attach a portrait to s, a request, or either browser storage area.
@@ -297,10 +333,12 @@ function figure(d, blue) {
 function strikeHint(blue, n, total, queued = 0) {
   if (blue) {
     const left = n.left - queued;
-    if (left <= 0) return "마지막 한 번, 못이 빠집니다";
+    if (left <= 0) return txt("마지막 한 번, 못이 빠집니다");
     return left === n.total
-      ? "인형을 여러 번 눌러 못을 뽑으세요"
-      : "이 못을 뽑기까지 " + left + "회";
+      ? txt("인형을 여러 번 눌러 못을 뽑으세요")
+      : idMode
+        ? `Tinggal ${left} ketukan`
+        : "이 못을 뽑기까지 " + left + "회";
   }
   if (onThisDoll(current(), false)) {
     const turn = portrait.count + queued;
@@ -312,22 +350,27 @@ function strikeHint(blue, n, total, queued = 0) {
       "회"
     );
   }
-  if (!total) return "한 번 더 누르면 망치가 내려칩니다";
-  if (total < 10) return "인형의 첫 반응까지 " + (10 - total) + "회";
-  return "다음 변화까지 " + (nextReaction(total) - total) + "회";
+  if (!total) return txt("한 번 더 누르면 망치가 내려칩니다");
+  if (total < 10)
+    return idMode
+      ? `${10 - total} ketukan lagi sampai bereaksi`
+      : "인형의 첫 반응까지 " + (10 - total) + "회";
+  return idMode
+    ? `${nextReaction(total) - total} ketukan lagi sampai berubah`
+    : "다음 변화까지 " + (nextReaction(total) - total) + "회";
 }
 function playHint({ blue, d, n, done, noTarget, total, available, resume }) {
   if (blue) {
-    if (noTarget) return "저주인형을 한 번 두드리면 정화할 수 있어요";
-    if (done) return "못을 모두 뽑았어요. 인형이 회복됐습니다";
-    if (!d) return "인형을 눌러 복제본을 받으세요";
+    if (noTarget) return txt("저주인형을 한 번 두드리면 정화할 수 있어요");
+    if (done) return txt("못을 모두 뽑았어요. 인형이 회복됐습니다");
+    if (!d) return txt("인형을 눌러 복제본을 받으세요");
   }
   if (!n) {
-    if (available >= 0) return "인형을 눌러 못을 놓으세요";
-    if (s.slot) return "인형을 눌러 오늘의 못을 뽑으세요";
+    if (available >= 0) return txt("인형을 눌러 못을 놓으세요");
+    if (s.slot) return txt("인형을 눌러 오늘의 못을 뽑으세요");
     return resume >= 0
-      ? "이미 놓은 못은 계속 두드릴 수 있어요"
-      : "내일 일반 못이 지급됩니다";
+      ? txt("이미 놓은 못은 계속 두드릴 수 있어요")
+      : txt("내일 일반 못이 지급됩니다");
   }
   return strikeHint(blue, n, total);
 }
@@ -340,7 +383,7 @@ function dollInfo(d, blue, visibleFace) {
   if (blue) return labels;
   return (
     labels +
-    `<p>🔒 ${notes(d).filter(Boolean).map(esc).join(" · ") || "비공개 메모 없음"}</p>${btn("edit", "태그 · 메모 편집")}`
+    `<p>🔒 ${notes(d).filter(Boolean).map(esc).join(" · ") || txt("비공개 메모 없음")}</p>${btn("edit", txt("태그 · 메모 편집"))}`
   );
 }
 function playing(compact = false) {
@@ -375,22 +418,26 @@ function playing(compact = false) {
   const available = s.bag.findIndex((x) => x > 0);
   const noTarget = blue && (!d || done) && !(s.ready ?? s.counts.some(Boolean));
   const title = noTarget
-    ? "저주인형으로 이동"
+    ? txt("저주인형으로 이동")
     : blue
       ? done
-        ? "다음 복제본 받기"
+        ? txt("다음 복제본 받기")
         : d
-          ? "못 뽑기"
-          : "복제본 받기"
+          ? txt("못 뽑기")
+          : txt("복제본 받기")
       : n
-        ? "망치질"
+        ? txt("망치질")
         : available >= 0
-          ? r.nails[available] + " 놓기"
+          ? idMode
+            ? "Pasang " + r.nails[available].toLowerCase()
+            : r.nails[available] + " 놓기"
           : s.slot
-            ? "오늘의 못 뽑기"
+            ? txt("오늘의 못 뽑기")
             : resume >= 0
-              ? resume + 1 + "번 인형 계속하기"
-              : "못이 없습니다";
+              ? idMode
+                ? "Lanjut boneka " + (resume + 1)
+                : resume + 1 + "번 인형 계속하기"
+              : txt("못이 없습니다");
   const action = noTarget
     ? "join:0"
     : blue
@@ -412,29 +459,29 @@ function playing(compact = false) {
   return (
     strip +
     `<div class="play"><div data-phase="${phase}" class="card ${blue ? "cool" : ""}">${compact ? "" : landscape(blue)}
- <button class="hit" data-a="${action}">${figure(d || { m: 2, n: [] }, blue)}<span class="stage">${blue ? "익명 복제본 · " + s.clean + "개 정화" : r.materials[d.m] + " · " + (d.number || selected + 1) + "번 인형"}</span>
+ <button class="hit" data-a="${action}">${figure(d || { m: 2, n: [] }, blue)}<span class="stage">${idMode ? (blue ? `Salinan · ${s.clean} pulih` : `${r.materials[d.m]} · No. ${d.number || selected + 1}`) : blue ? "익명 복제본 · " + s.clean + "개 정화" : r.materials[d.m] + " · " + (d.number || selected + 1) + "번 인형"}</span>
  ${note ? '<span class="note">' + esc(note) + "</span>" : ""}
- <div class="copy"><strong id="counter">${blue ? (done ? "정화 완료" : n ? n.total - n.left + " / " + n.total : "정화의 사도") : total + " 회"}</strong>
+ <div class="copy"><strong id="counter">${blue ? (done ? txt("정화 완료") : n ? n.total - n.left + " / " + n.total : txt("정화의 사도")) : total + (idMode ? " ketukan" : " 회")}</strong>
  <p>${playHint({ blue, d, n, done, noTarget, total, available, resume })}</p>
  <span class="cta">${icon(blue && !noTarget ? "lotus" : "hammer")}${title}</span></div></button><div aria-hidden="true" class="effects"></div>
- <div class="face-tools">${visibleFace ? btn("portrait-remove", "얼굴 지우기") : blue ? "" : btn("portrait", icon("portrait") + " 내 얼굴 붙이기")}</div></div>
- <section class="panel ${blue ? "cool" : ""}"><div class="row"><h3>${titles[+blue]}</h3>${btn("home", "뜰로 돌아가기")}</div>
- ${blue ? "<p>복제본에서 못을 뽑을수록 상처가 사라집니다. 원본과 타격 기록은 그대로 남아요.</p>" : `<div class="wrap">${s.dolls.map((x, i) => btn("select:" + i, i + 1 + " " + r.materials[x.m], i === selected ? "active" : "")).join("")}${btn("draw", "＋ 뽑기 (" + s.free + ")", "", !s.free || s.dolls.length >= s.cap)}</div><small>보관함 ${s.dolls.length} / ${s.cap} · 첫 입장 시 1개 자동 지급</small>`}
+ <div class="face-tools">${idMode ? "" : visibleFace ? btn("portrait-remove", "얼굴 지우기") : blue ? "" : btn("portrait", icon("portrait") + " 내 얼굴 붙이기")}</div></div>
+ <section class="panel ${blue ? "cool" : ""}"><div class="row"><h3>${titles[+blue]}</h3>${btn("home", txt("뜰로 돌아가기"))}</div>
+ ${blue ? `<p>${txt("복제본에서 못을 뽑을수록 상처가 사라집니다. 원본과 타격 기록은 그대로 남아요.")}</p>` : `<div class="wrap">${s.dolls.map((x, i) => btn("select:" + i, i + 1 + " " + r.materials[x.m], i === selected ? "active" : "")).join("")}${btn("draw", txt("＋ 뽑기 (") + s.free + ")", "", !s.free || s.dolls.length >= s.cap)}</div><small>${txt("보관함")} ${s.dolls.length} / ${s.cap} · ${txt("첫 입장 시 1개 자동 지급")}</small>`}
  ${
    d
      ? `<hr>${dollInfo(d, blue, visibleFace)}
- <hr><h3>${blue ? "남은 못" : "배치한 못"} · ${blue ? d.n.filter((x) => x.left).length : d.n.length + " / 5"}</h3>
+ <hr><h3>${blue ? txt("남은 못") : txt("배치한 못")} · ${blue ? d.n.filter((x) => x.left).length : d.n.length + " / 5"}</h3>
  <div class="wrap">${d.n.map((x, i) => (x.left === 0 ? "" : btn("nail:" + i, i + 1 + " " + r.nails[x.t], i === nail ? "active" : ""))).join("")}</div>
- ${n && !done ? `<div class="row"><span>${blue ? "제거 진행" : "타격 " + n.h + "회 · 깊이"}</span><b>${pct}%</b></div><progress value="${pct}" max="100"></progress>` : "<p>" + (blue ? "다음 복제본을 받을 수 있어요." : "못을 선택한 뒤 인형을 눌러 주세요.") + "</p>"}`
+ ${n && !done ? `<div class="row"><span>${blue ? txt("제거 진행") : idMode ? n.h + " ketukan · Kedalaman" : "타격 " + n.h + "회 · 깊이"}</span><b>${pct}%</b></div><progress value="${pct}" max="100"></progress>` : "<p>" + (blue ? txt("다음 복제본을 받을 수 있어요.") : txt("못을 선택한 뒤 인형을 눌러 주세요.")) + "</p>"}`
      : ""
  }
  ${
    blue
      ? noTarget
-       ? btn("join:1", "정화할 인형 다시 찾기")
-       : btn("join:0", "저주인형으로 이동")
-     : `<hr><h3>못 놓기</h3><div class="wrap">${s.bag.map((x, i) => btn("place:" + i, r.nails[i] + " × " + x, "", !x || d.n.length >= 5)).join("")}</div>
- <small>매일 일반 못 1개 · 정화의 못은 표정만 바꿉니다.</small><div class="wrap">${btn("slot", s.slot ? "오늘의 못 뽑기" : "뽑기 완료", "", !s.slot)}</div>`
+       ? btn("join:1", txt("정화할 인형 다시 찾기"))
+       : btn("join:0", txt("저주인형으로 이동"))
+     : `<hr><h3>${txt("못 놓기")}</h3><div class="wrap">${s.bag.map((x, i) => btn("place:" + i, r.nails[i] + " × " + x, "", !x || d.n.length >= 5)).join("")}</div>
+ <small>${txt("매일 일반 못 1개 · 정화의 못은 표정만 바꿉니다.")}</small><div class="wrap">${btn("slot", s.slot ? txt("오늘의 못 뽑기") : txt("뽑기 완료"), "", !s.slot)}</div>`
  }
  </section></div>`
   );
@@ -444,26 +491,26 @@ function results() {
   return (
     season() +
     '<div id="news"></div>' +
-    `<section class="panel"><h2>지난주 진영 · ${verdict(prev)}</h2>${prev ? "저주 " + prev.red + " P · 정화 " + prev.blue + " P" : ""}<hr><h3>나의 지난주 저주</h3>
- ${prev?.result.flatMap((q, i) => q.mine.map((x) => `<p>인형 ${x.number} · #${r.tags[3][i]} · 가중치 ${x.score.toFixed(2)} · ${x.win ? "발동! 운명의 장난이 시작됩니다." : "빗나감! 담당 악마가 서류를 반려했습니다."}</p>`)).join("") || "지난주 신청 내역이 없습니다."}
- <hr><h3>이번 주 결과별 신청</h3>${r.quotas.map((x, i) => `<p>#${r.tags[3][i]}　신청 ${s.counts[i]} · 기본 총량 ${x}</p>`).join("")}
- <p>한 번이라도 타격한 인형마다 한 건씩 신청합니다. 재질과 못, 타격 수를 반영한 가중 추첨이며 총량은 개인 확률이 아닙니다.</p>
- <small>매주 월요일 0시 KST 결산 후 인형, 못, 복제본, 게시글이 초기화됩니다.</small></section>`
+    `<section class="panel"><h2>${txt("지난주 진영")} · ${verdict(prev)}</h2>${prev ? (idMode ? "Apes " : "저주 ") + prev.red + (idMode ? " P · Hoki " : " P · 정화 ") + prev.blue + " P" : ""}<hr><h3>${txt("나의 지난주 저주")}</h3>
+ ${prev?.result.flatMap((q, i) => q.mine.map((x) => `<p>${txt("인형")} ${x.number} · #${r.tags[3][i]} · ${txt("가중치")} ${x.score.toFixed(2)} · ${x.win ? txt("발동! 운명의 장난이 시작됩니다.") : txt("빗나감! 담당 악마가 서류를 반려했습니다.")}</p>`)).join("") || txt("지난주 신청 내역이 없습니다.")}
+ <hr><h3>${txt("이번 주 결과별 신청")}</h3>${r.quotas.map((x, i) => `<p>#${r.tags[3][i]}　${txt("신청")} ${s.counts[i]} · ${txt("기본 총량")} ${x}</p>`).join("")}
+ <p>${txt("한 번이라도 타격한 인형마다 한 건씩 신청합니다. 재질과 못, 타격 수를 반영한 가중 추첨이며 총량은 개인 확률이 아닙니다.")}</p>
+ <small>${txt("매주 월요일 0시 KST 결산 후 인형, 못, 복제본, 게시글이 초기화됩니다.")}</small></section>`
   );
 }
 function bulletin() {
   const allowed = s.side !== null && board !== s.side && !s.posted;
-  return `<section class="panel"><h2>진영 게시판</h2><div class="wrap">${names.map((x, i) => btn("tab:" + i, x, i === board ? "active" : "")).join("")}</div>
- <p>${s.side === null ? "먼저 뜰에서 진영을 선택하세요." : "오늘의 첫 진영 · " + names[s.side] + "　" + (s.posted ? "오늘 작성 완료" : "상대 게시판에 하루 한 번만 작성할 수 있습니다.")}</p>
- ${allowed ? `<input type="text" id="message" placeholder="실명과 개인정보 없이 응원 한마디" maxlength="${r.commentLimit}">${btn("post", "등록", "primary")}` : ""}<hr>
+  return `<section class="panel"><h2>${txt("진영 게시판")}</h2><div class="wrap">${names.map((x, i) => btn("tab:" + i, x, i === board ? "active" : "")).join("")}</div>
+ <p>${s.side === null ? txt("먼저 뜰에서 진영을 선택하세요.") : txt("오늘의 첫 진영 · ") + names[s.side] + "　" + (s.posted ? txt("오늘 작성 완료") : txt("상대 게시판에 하루 한 번만 작성할 수 있습니다."))}</p>
+ ${allowed ? (idMode ? `<div class="wrap"><select id="message" aria-label="Pilih ucapan">${s.cheers.map((x) => "<option>" + esc(x) + "</option>").join("")}</select>${btn("post", "Kirim", "primary")}</div>` : `<input type="text" id="message" placeholder="실명과 개인정보 없이 응원 한마디" maxlength="${r.commentLimit}">${btn("post", txt("등록"), "primary")}`) : ""}<hr>
  ${
    s.comments
      .filter((x) => x.side === board)
      .map(
        (x) =>
-         `<article>${esc(x.body)}<div class="wrap">${x.mine ? btn("delete:" + x.id, "삭제") : btn("report:" + x.id, "신고") + btn("hide:" + x.id, "숨김")}</div></article>`,
+         `<article>${esc(x.body)}<div class="wrap">${x.mine ? btn("delete:" + x.id, txt("삭제")) : btn("report:" + x.id, txt("신고")) + btn("hide:" + x.id, txt("숨김")) + (idMode ? btn("block:" + x.id, "Blokir pengirim") : "")}</div></article>`,
      )
-     .join("") || "아직 게시글이 없습니다."
+     .join("") || txt("아직 게시글이 없습니다.")
  }</section>`;
 }
 let times = [],
@@ -473,7 +520,7 @@ let times = [],
   polling = false;
 function soundtrack() {
   music(
-    !!s && !!$(".hit") && (!modal.open || !$("#rewardTimer")),
+    !audioFocus && !!s && !!$(".hit") && (!modal.open || !$("#rewardTimer")),
     muted ? 0 : backing,
   );
 }
@@ -483,12 +530,24 @@ function status(m) {
   const title =
     names[1 - m.target] + " → " + names[m.target] + " · " + t.attacks[m.kind];
   if (m.status !== "active" || clock() >= m.until)
-    return title + (m.status === "cleared" ? " · 방어 성공" : " · 안개 소멸");
+    return (
+      title +
+      (m.status === "cleared" ? txt(" · 방어 성공") : txt(" · 안개 소멸"))
+    );
   const remaining = Math.ceil((m.until - clock()) / 1000);
-  const condition =
-    m.kind === 0
-      ? "부적으로 해제"
-      : (m.kind === 1 ? "한 명이" : "같은 박자에 " + t.group + "명이") +
+  const condition = idMode
+    ? m.kind === 0
+      ? "Gunakan kipas"
+      : (m.kind === 1 ? "Solo" : `${t.group} pemain serentak`) +
+        ` · PERFECT ${m.progress}/${t.goal} · ${m.members} ikut` +
+        (m.kind === 2
+          ? ` · Terakhir ${m.together}/${t.group}`
+          : m.joined
+            ? ` · Saya ${m.mine}`
+            : "")
+    : m.kind === 0
+      ? txt("부적으로 해제")
+      : (m.kind === 1 ? txt("한 명이") : "같은 박자에 " + t.group + "명이") +
         " PERFECT " +
         m.progress +
         "/" +
@@ -506,11 +565,18 @@ function status(m) {
     ? ""
     : m.kind === 0
       ? s.stock[3]
-        ? btn("dispel", "부적 사용")
-        : btn("items", "부적 받기")
+        ? btn("dispel", txt("부적 사용"))
+        : btn("items", txt("부적 받기"))
       : m.joined
         ? ""
-        : btn("defend", "방어 참여", "", m.kind === 2 && m.members >= t.group);
+        : btn(
+            "defend",
+            txt("방어 참여"),
+            "",
+            m.kind === 2 && m.members >= t.group,
+          );
+  if (idMode)
+    return `${title} · Kabut ${remaining} dtk<br>${condition} ${action}`;
   return title + " · 안개 " + remaining + "초<br>" + condition + " " + action;
 }
 function updateLive() {
@@ -521,39 +587,45 @@ function updateLive() {
     const battles = s.battles.filter(Boolean);
     $("#news").textContent =
       page === "home" && s.side === null
-        ? "첫 선택이 오늘의 소속이 됩니다. 양쪽 모두 플레이할 수 있어요."
+        ? txt("첫 선택이 오늘의 소속이 됩니다. 양쪽 모두 플레이할 수 있어요.")
         : battles.length
           ? battles
               .map(
                 (m) =>
                   names[m.target] +
                   (m.status === "cleared"
-                    ? " · 방어 성공"
+                    ? txt(" · 방어 성공")
                     : m.status === "active" && m.until > clock()
-                      ? " · 안개 발생, 도구함에서 방어에 참여하세요"
-                      : " · 안개 소멸"),
+                      ? txt(" · 안개 발생, 도구함에서 방어에 참여하세요")
+                      : txt(" · 안개 소멸")),
               )
               .join(" / ")
           : gap
-            ? names[+(gap < 0)] +
-              " 진영이 " +
-              Math.abs(gap).toLocaleString() +
-              "점 앞서고 있습니다."
+            ? idMode
+              ? `${names[+(gap < 0)]} unggul ${Math.abs(gap).toLocaleString(locale)} poin.`
+              : names[+(gap < 0)] +
+                " 진영이 " +
+                Math.abs(gap).toLocaleString(locale) +
+                "점 앞서고 있습니다."
             : "";
   }
   if ($("#chorus")) {
     $("#chorus").textContent = sync
-      ? "함께 " +
-        sync.n +
-        "명 · 저주 " +
-        sync.red +
-        " / 정화 " +
-        sync.blue +
-        " · " +
-        sync.accuracy +
-        "% " +
-        sync.regions.map((x) => s.trial.regions[x.region] + " " + x.n).join(" ")
-      : "박자를 놓쳐도 일반 타격은 계속됩니다";
+      ? idMode
+        ? `Serentak ${sync.n} · Apes ${sync.red} / Hoki ${sync.blue} · ${sync.accuracy}% ${sync.regions.map((x) => s.trial.regions[x.region] + " " + x.n).join(" ")}`
+        : "함께 " +
+          sync.n +
+          "명 · 저주 " +
+          sync.red +
+          " / 정화 " +
+          sync.blue +
+          " · " +
+          sync.accuracy +
+          "% " +
+          sync.regions
+            .map((x) => s.trial.regions[x.region] + " " + x.n)
+            .join(" ")
+      : txt("박자를 놓쳐도 일반 타격은 계속됩니다");
     const m = s.battles[+(page === "blue")];
     $("#mission").innerHTML = status(m);
     $(".play").classList.toggle(
@@ -568,7 +640,7 @@ function updateLive() {
   if ($("#war"))
     $("#war").innerHTML =
       s.battles.map(status).filter(Boolean).join("<hr>") ||
-      "현재 두 진영 모두 평온합니다.";
+      txt("현재 두 진영 모두 평온합니다.");
   if ($("#rewardTimer") && s.offer) {
     const left = Math.ceil(
       (s.offer.started + r.mockSeconds * 1000 - clock()) / 1000,
@@ -593,7 +665,7 @@ async function poll() {
     start = performance.now();
   polling = true;
   try {
-    const response = await fetch("/api", {
+    const response = await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ op: "pulse", account, waiting }),
@@ -618,7 +690,7 @@ async function poll() {
         $(".cards .cool .cta span").textContent = action;
       } else {
         updatePlay();
-        if (live.ready) toast("정화할 인형이 도착했어요.");
+        if (live.ready) toast(txt("정화할 인형이 도착했어요."));
       }
     }
     sample(live.now, start);
@@ -653,8 +725,17 @@ modal.addEventListener("close", () => {
 function items() {
   const t = s.trial;
   show(
-    "진영 도구함",
-    `<p>오늘 소속 · ${names[s.side] || "미선택"}<br>첫 선택으로 자정까지 정해집니다. 소속 진영에서 방어하세요.</p>
+    txt("진영 도구함"),
+    idMode
+      ? `<div class="extras">
+    ${btn("rental", "Pinjam efek")} ${btn("audio", s.audio.status === "REWARDED" ? "Bonus sudah diambil" : "Audio uji · +1 paku", "", s.audio.status === "REWARDED")}</div>
+    <small>Opsional dan gratis. Suara uji 3 detik, maksimal sekali sehari.</small>
+    <hr><h3>${names[s.side] || "Pilih tim dulu"}</h3>
+    <div id="war"></div><hr><h3>Kirim kabut</h3>
+    <p>Kabut hilang dalam ${t.duration / 1000} detik. Kamu tetap bisa mengetuk. Jika lawan aktif kurang dari ${t.group}, tantangan tim menjadi solo.</p>
+    <div class="wrap">${t.attacks.map((x, i) => btn("attack:" + i, x + " × " + s.stock[i], "", !s.stock[i] || s.side === null)).join("")}</div>
+    <small>Kipas × ${s.stock[3]} · Stok alat gratis diisi ulang setiap tengah malam WIB.</small>`
+      : `<p>오늘 소속 · ${names[s.side] || "미선택"}<br>첫 선택으로 자정까지 정해집니다. 소속 진영에서 방어하세요.</p>
  <div id="war"></div><hr><h3>상대 진영에 안개 보내기</h3>
  <p>최대 ${t.duration / 1000}초 뒤 자동 해제 · 타격은 계속할 수 있어요. 최근 ${t.duration / 1000}초간 활동한 상대가 ${t.group}명 미만이면 공동 결계가 개인 돌파로 바뀝니다.</p>
  <div class="wrap">${t.attacks.map((x, i) => btn("attack:" + i, x + " × " + s.stock[i], "", !s.stock[i] || s.side === null)).join("")}</div>
@@ -698,27 +779,36 @@ function ranking() {
     };
     for (const k of ["raw", "points", "notes", "accuracy"]) g[k] += row[k];
     for (const k of ["best", "peak"]) g[k] = Math.max(g[k], row[k]);
-    g.sides.push(row.side ? "정화" : "저주");
+    g.sides.push(row.side ? txt("정화") : txt("저주"));
     groups.set(key, g);
   }
   const list = [...groups.values()].sort((a, b) => b.raw - a.raw);
   show(
-    "순위표",
-    `<div class="wrap">${btn("items", "진영 도구함")} ${s.profile.nick} <select aria-label="공개 지역" id="region">${regions.map((x, i) => '<option value="' + i + '" ' + (s.profile.region === i ? "selected" : "") + ">" + x + "</option>").join("")}</select>${btn("region", "저장")}</div>
- <p>지역 선택은 자유입니다. 현재 선택한 지역으로 누적 순위에도 공개됩니다.</p>
- <div class="wrap">${["week", "last", "all"].map((x, i) => btn("span:" + x, ["이번 주", "지난주", "누적"][i], x === span ? "red" : "")).join("")}</div>
- <div class="wrap">${["total", "red", "blue", "region"].map((x, i) => btn("filter:" + x, ["전체", "저주", "정화", "지역"][i], x === filter ? "red" : "")).join("")}</div>
- <p>클릭 수 기준 · 유효 타격과 정확도는 별도 집계</p>
- ${list.map((g, i) => `<div class="rank"><b>${i + 1}　${g.key} ${filter === "region" ? "" : (g.mine ? "(나) " : "") + regions[g.region] + " · " + g.sides.join("/")}</b>　${g.raw}회<br><small>유효 ${(g.points / 100).toFixed(2)} · 정확도 ${g.notes ? Math.round(g.accuracy / g.notes) + "%" : "—"} · 콤보 ${g.best} · 동시 최대 ${g.peak}명</small></div>`).join("") || "<p>아직 기록이 없습니다.</p>"}
- <hr><h3>최근 진영 결산</h3>${history.map((x) => "<p>" + new Date((x.w * 7 + 4) * 86400000).toISOString().slice(0, 10) + " · " + verdict(x) + " " + x.red + " : " + x.blue + "</p>").join("") || "첫 결산을 기다리고 있어요."}`,
+    txt("순위표"),
+    `<div class="wrap">${btn("items", txt("진영 도구함"))} ${s.profile.nick} ${idMode ? `<label><input id="publish" type="checkbox" ${s.profile.publish ? "checked" : ""}> Tampilkan nama samaran</label>` : ""}<select aria-label="${txt("공개 지역")}" id="region">${regions.map((x, i) => '<option value="' + i + '" ' + (s.profile.region === i ? "selected" : "") + ">" + x + "</option>").join("")}</select>${btn("region", txt("저장"))}</div>
+ <p>${txt("지역 선택은 자유입니다. 현재 선택한 지역으로 누적 순위에도 공개됩니다.")}</p>
+ <div class="wrap">${["week", "last", "all"].map((x, i) => btn("span:" + x, [txt("이번 주"), txt("지난주"), txt("누적")][i], x === span ? "red" : "")).join("")}</div>
+ <div class="wrap">${["total", "red", "blue", "region"].map((x, i) => btn("filter:" + x, [txt("전체"), txt("저주"), txt("정화"), txt("지역")][i], x === filter ? "red" : "")).join("")}</div>
+ <p>${txt("클릭 수 기준 · 유효 타격과 정확도는 별도 집계")}</p>
+ ${list.map((g, i) => `<div class="rank"><b>${i + 1}　${g.key} ${filter === "region" ? "" : (g.mine ? txt("(나) ") : "") + regions[g.region] + " · " + g.sides.join("/")}</b>　${g.raw}${idMode ? " ketukan" : "회"}<br><small>${txt("유효")} ${(g.points / 100).toFixed(2)} · ${txt("정확도")} ${g.notes ? Math.round(g.accuracy / g.notes) + "%" : "—"} · ${txt("콤보")} ${g.best} · ${txt("동시 최대")} ${g.peak}${idMode ? "" : "명"}</small></div>`).join("") || txt("<p>아직 기록이 없습니다.</p>")}
+ <hr><h3>${txt("최근 진영 결산")}</h3>${history.map((x) => "<p>" + new Date((x.w * 7 + 4) * 86400000).toISOString().slice(0, 10) + " · " + verdict(x) + " " + x.red + " : " + x.blue + "</p>").join("") || txt("첫 결산을 기다리고 있어요.")}`,
   );
 }
 
 function render() {
   bar();
-  if (s.solo) {
+  if (idMode) {
+    document.body.classList.toggle(
+      "theme-light",
+      localStorage.idTheme === "light",
+    );
+    if (s.solo)
+      $("footer").textContent =
+        "Mode lokal · Disimpan di perangkat ini. Ini permainan fiksi. · v2.5";
+  } else if (s.solo) {
     document.title = "인연록 · 로컬 모드";
-    $("footer").textContent = "로컬 모드 · 이 기기에만 저장됩니다　·　v2.4 시제품";
+    $("footer").textContent =
+      "로컬 모드 · 이 기기에만 저장됩니다　·　v2.5 시제품";
   }
   main.innerHTML = {
     home,
@@ -733,24 +823,28 @@ function render() {
 }
 function show(title, html) {
   modal.onchange = null;
-  modal.innerHTML = `<div class="row"><h2>${title}</h2><button data-a="close" class="round" aria-label="닫기">✕</button></div>${html}`;
+  modal.innerHTML = `<div class="row"><h2>${title}</h2><button data-a="close" class="round" aria-label="${txt("닫기")}">✕</button></div>${html}`;
   modal.showModal();
+  modal.scrollTop = 0;
 }
 function edit() {
   const d = current();
   show(
-    "저주 기록",
+    txt("저주 기록"),
     r.tags
       .map(
         (list, i) =>
-          `<label>${["대상", "사유", "행위", "결과"][i]} <select>${list.map((v, j) => `<option value="${j}" ${d.tags[i] === j ? "selected" : ""}>#${v}</option>`).join("")}</select></label> ${i < 2 ? `<input type="text" maxlength="36" aria-label="비공개 ${i + 1}" placeholder="[나만 보는 메모]" value="${esc(notes(d)[i]).replaceAll('"', "&quot;")}">` : ""}`,
+          `<label>${[txt("대상"), txt("사유"), txt("행위"), txt("결과")][i]} <select>${list.map((v, j) => `<option value="${j}" ${d.tags[i] === j ? "selected" : ""}>#${v}</option>`).join("")}</select></label> ${i < 2 ? `<input type="text" maxlength="36" aria-label="${idMode ? "Catatan pribadi" : "비공개"} ${i + 1}" placeholder="[${txt("나만 보는 메모")}]" value="${esc(notes(d)[i]).replaceAll('"', "&quot;")}">` : ""}`,
       )
       .join("") +
-      `<p>공개 미리보기</p><b id="preview">${tags(d)}</b><p>메모는 이 브라우저에만 보관됩니다. 공유 기기에서는 입력에 주의하세요.</p>` +
-      btn("save", "저장", "primary"),
+      `<p>${txt("공개 미리보기")}</p><b id="preview">${tags(d)}</b><p>${txt("메모는 이 브라우저에만 보관됩니다. 공유 기기에서는 입력에 주의하세요.")}</p>` +
+      btn("save", txt("저장"), "primary"),
   );
-  modal.onchange = () =>
-    ($("#preview").textContent = tags({ tags: choices() }));
+  modal.onchange = (event) => {
+    const fields = modal.querySelectorAll("select");
+    if (idMode && event.target === fields[0]) fields[3].value = fields[0].value;
+    $("#preview").textContent = tags({ tags: choices() });
+  };
 }
 const choices = () =>
   [...modal.querySelectorAll("select")].map((x) => +x.value);
@@ -797,10 +891,10 @@ function updatePlay() {
 // Count acknowledged batches over the last second so a rapid burst cannot
 // cause the server to discard a whole group of otherwise valid strikes.
 let recentBatches = [];
-// Refresh old tabs at the KST day boundary before a new action.
+// Refresh old tabs at the market day boundary before a new action.
 setInterval(async () => {
   if (!s || busy || saving || pending || document.hidden || modal.open) return;
-  const day = Math.floor((clock() + 9 * 3600000) / 86400000);
+  const day = Math.floor((clock() + (idMode ? 7 : 9) * 3600000) / 86400000);
   if (day === s.day) return;
   busy = true;
   try {
@@ -829,7 +923,9 @@ function displayPending() {
   $(`[data-head="${nail}"]`).setAttribute("transform", `translate(0 -${len})`);
   const blue = page === "blue";
   const total = (blue ? n.total - n.left : hits(d)) + unconfirmed;
-  $("#counter").textContent = blue ? total + " / " + n.total : total + " 회";
+  $("#counter").textContent = blue
+    ? total + " / " + n.total
+    : total + (idMode ? " ketukan" : " 회");
   $(".hit .copy p").textContent = strikeHint(blue, n, total, unconfirmed);
 }
 // Only one batch can update the active doll at a time. A navigation
@@ -879,7 +975,9 @@ async function sendBatch() {
         s.judgment.grade +
         " · +" +
         (s.judgment.points / 100).toFixed(2) +
-        (s.judgment.combo ? " · " + s.judgment.combo + " 콤보" : "");
+        (s.judgment.combo
+          ? " · " + s.judgment.combo + (idMode ? " kombo" : " 콤보")
+          : "");
     }
     const done = page === "blue" && nail === -1;
     if (done) completedAt = performance.now();
@@ -897,7 +995,7 @@ async function sendBatch() {
   } catch (e) {
     toast(e.message);
     if (s && $(".hit")) {
-      $("#grade").textContent = "기록을 확인해 주세요";
+      $("#grade").textContent = txt("기록을 확인해 주세요");
       updatePlay();
     }
   } finally {
@@ -923,7 +1021,8 @@ document.addEventListener("visibilitychange", () => {
 setInterval(timer, 10000);
 modal.oncancel = (e) => {
   e.preventDefault();
-  modal.querySelector("[data-a=close]").click();
+  const close = modal.querySelector("[data-a=close], [data-rental-close]");
+  close?.click();
 };
 // Judge the initial press. A scroll/cancel must never count as a hit.
 let press;
@@ -942,7 +1041,7 @@ document.addEventListener("click", async (e) => {
   const down = press;
   press = null;
   const target = e.target.closest("[data-a]");
-  if (!target) return;
+  if (!target || audioFocus || (modal.open && !modal.contains(target))) return;
   const [a, arg] = target.dataset.a.split(":"),
     i = +arg;
   // Withdrawal must work even while an offline strike is waiting for a retry.
@@ -1019,7 +1118,11 @@ document.addEventListener("click", async (e) => {
       case "rank":
       case "span":
       case "region":
-        if (a === "region") await api("region", { index: +$("#region").value });
+        if (a === "region")
+          await api("region", {
+            index: +$("#region").value,
+            publish: $("#publish")?.checked,
+          });
         if (a === "span") span = arg;
         await api("state", { span });
         return ranking();
@@ -1029,6 +1132,33 @@ document.addEventListener("click", async (e) => {
       case "items":
         await api("state");
         return items();
+      case "rental":
+        if (!idMode || !e.isTrusted) return;
+        return openRentals({
+          dialog: modal,
+          state: () => s?.rentals,
+          toast,
+          act: async (data) => {
+            await api("rental", data);
+            return s?.rentals;
+          },
+        });
+      case "audio":
+        if (!idMode || !e.isTrusted) return;
+        return await openAudio({
+          dialog: modal,
+          state: () => s?.audio,
+          toast,
+          act: async (data) => {
+            await api("audio", data);
+            return s?.audio;
+          },
+          focusAudio: (on) => {
+            audioFocus = on;
+            if (!on && s) render();
+            else soundtrack();
+          },
+        });
       case "offer":
         await api("offer", { kind: arg });
         if (!s.offer) throw Error("모의 보상 이용 불가");
@@ -1047,7 +1177,7 @@ document.addEventListener("click", async (e) => {
       case "redeem":
         await api(a, { target: s.offer.id });
         modal.close();
-        if (a === "redeem") toast(s.prize + " 획득");
+        if (a === "redeem") toast(s.prize + txt(" 획득"));
         break;
       case "attack":
       case "defend":
@@ -1057,11 +1187,11 @@ document.addEventListener("click", async (e) => {
         toast(
           a === "attack"
             ? i === 2 && s.battles[1 - s.side]?.kind === 1
-              ? "상대 인원이 적어 개인 돌파로 적용됐어요"
-              : "안개를 보냈습니다"
+              ? txt("상대 인원이 적어 개인 돌파로 적용됐어요")
+              : txt("안개를 보냈습니다")
             : a === "defend"
-              ? "소속 진영에서 박자에 맞춰 인형을 누르세요"
-              : "안개가 사라졌습니다",
+              ? txt("소속 진영에서 박자에 맞춰 인형을 누르세요")
+              : txt("안개가 사라졌습니다"),
         );
         break;
       case "close":
@@ -1105,7 +1235,7 @@ document.addEventListener("click", async (e) => {
       case "slot": {
         const old = s.bag;
         await api(a);
-        toast(r.nails[s.bag.findIndex((v, j) => v > old[j])] + " 획득");
+        toast(r.nails[s.bag.findIndex((v, j) => v > old[j])] + txt(" 획득"));
         break;
       }
       case "place":
@@ -1114,11 +1244,11 @@ document.addEventListener("click", async (e) => {
         break;
       case "empty":
         return toast(
-          "다른 인형에 박힌 못을 선택하거나 내일 무료 못을 받아 주세요.",
+          txt("다른 인형에 박힌 못을 선택하거나 내일 무료 못을 받아 주세요."),
         );
       case "portrait":
       case "portrait-next":
-        if (page !== "red" || !current()) return;
+        if (idMode || page !== "red" || !current()) return;
         if (a === "portrait-next") forgetPortrait();
         return editPortrait();
       case "edit":
@@ -1136,6 +1266,7 @@ document.addEventListener("click", async (e) => {
       case "post":
         await api(a, { side: board, body: $("#message").value });
         break;
+      case "block":
       case "report":
       case "hide":
       case "delete":
@@ -1151,26 +1282,48 @@ document.addEventListener("click", async (e) => {
         return;
       case "settings":
         show(
-          "설정",
+          txt("설정"),
           `<div class="levels">
-          <label>효과음 <input type="range" name="effects" min="0" max="1" step=".05" value="${effects}"><output>${Math.round(effects * 100)}%</output></label>
-          <label>배경음악 <input type="range" name="music" min="0" max="1" step=".05" value="${backing}"><output>${Math.round(backing * 100)}%</output></label>
-          </div><p>인형 확률 · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>못 확률 · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신</p><p>${s.solo ? "로컬 모드 · 이 컴퓨터에 게임 기록이 자동 저장됩니다. 메모는 지금 사용 중인 브라우저에 저장됩니다." : "입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다."}</p>` +
+          <label>${txt("효과음")} <input type="range" name="effects" min="0" max="1" step=".05" value="${effects}"><output>${Math.round(effects * 100)}%</output></label>
+          <label>${txt("배경음악")} <input type="range" name="music" min="0" max="1" step=".05" value="${backing}"><output>${Math.round(backing * 100)}%</output></label>
+          </div><p>${txt("인형 확률")} · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>${txt("못 확률")} · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>${idMode ? `Maks. ${r.rate} ketukan/detik · Reset pukul 00.00 WIB` : `초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신`}</p>${idMode ? `<label class="wrap">Suasana <select id="theme"><option value="night">Malam</option><option value="light" ${localStorage.idTheme === "light" ? "selected" : ""}>Siang</option></select></label><label class="wrap">Zona waktu <select id="tz">${["WIB", "WITA", "WIT"].map((x) => `<option ${x === localStorage.idZone ? "selected" : ""}>${x}</option>`).join("")}</select></label><p id="resetTime"></p>` : ""}<p>${s.solo ? txt("로컬 모드 · 이 컴퓨터에 게임 기록이 자동 저장됩니다. 메모는 지금 사용 중인 브라우저에 저장됩니다.") : txt("입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다.")}</p>` +
             (portrait
               ? '<div class="wrap">' +
                 btn("portrait-remove", "이 탭의 얼굴 지우기", "red") +
                 "</div>"
               : "") +
-            btn("clear", "이 기기의 내 메모 삭제") +
+            btn("clear", txt("이 기기의 내 메모 삭제")) +
             '<hr><div class="wrap">' +
-            (s.solo ? "" : btn("logout", "로그아웃")) +
+            (s.solo ? "" : btn("logout", txt("로그아웃"))) +
             btn(
               "eraseAsk",
-              s.solo ? "내 로컬 기록 삭제" : "참여 종료 · 기록 삭제",
+              s.solo ? txt("내 로컬 기록 삭제") : txt("참여 종료 · 기록 삭제"),
               "red",
             ) +
             "</div>",
         );
+        if (idMode) {
+          $("#theme").onchange = () => {
+            localStorage.idTheme = $("#theme").value;
+            document.body.classList.toggle(
+              "theme-light",
+              localStorage.idTheme === "light",
+            );
+          };
+          const refreshZone = () => {
+            const zone = $("#tz");
+            $("#resetTime").textContent =
+              "Akhir musim · Senin 0" +
+              zone.selectedIndex +
+              ".00 " +
+              zone.value;
+          };
+          $("#tz").onchange = () => {
+            localStorage.idZone = $("#tz").value;
+            refreshZone();
+          };
+          refreshZone();
+        }
         for (const slider of modal.querySelectorAll(".levels input"))
           slider.oninput = () => {
             unlock();
@@ -1188,7 +1341,7 @@ document.addEventListener("click", async (e) => {
           .filter((x) => x.startsWith(prefix()))
           .forEach((x) => localStorage.removeItem(x));
         modal.close();
-        toast("메모를 삭제했습니다");
+        toast(txt("메모를 삭제했습니다"));
         break;
       case "logout":
         if (portrait) forgetPortrait();
@@ -1197,13 +1350,19 @@ document.addEventListener("click", async (e) => {
         return;
       case "eraseAsk":
         show(
-          s.solo ? "내 로컬 기록을 삭제할까요?" : "참여를 종료할까요?",
+          s.solo
+            ? txt("내 로컬 기록을 삭제할까요?")
+            : txt("참여를 종료할까요?"),
           (s.solo
-            ? "<p>이 컴퓨터에 저장한 개인 진행 기록, 게시글과 이 브라우저의 내 메모가 삭제됩니다. 진영 점수 합계는 유지됩니다. 복구할 수 없습니다.</p>"
-            : "<p>초대 코드가 폐기되고 서버의 내 진행 기록, 게시글, 이 브라우저의 내 메모가 삭제됩니다. 복구할 수 없습니다.</p><p>합산 점수와 이미 만들어진 익명 복제본은 유지됩니다. 다른 기기의 메모는 해당 기기에서 먼저 삭제해 주세요.</p>") +
+            ? txt(
+                "<p>이 컴퓨터에 저장한 개인 진행 기록, 게시글과 이 브라우저의 내 메모가 삭제됩니다. 진영 점수 합계는 유지됩니다. 복구할 수 없습니다.</p>",
+              )
+            : txt(
+                "<p>초대 코드가 폐기되고 서버의 내 진행 기록, 게시글, 이 브라우저의 내 메모가 삭제됩니다. 복구할 수 없습니다.</p><p>합산 점수와 이미 만들어진 익명 복제본은 유지됩니다. 다른 기기의 메모는 해당 기기에서 먼저 삭제해 주세요.</p>",
+              )) +
             btn(
               "erase",
-              s.solo ? "삭제하고 다시 시작" : "삭제하고 나가기",
+              s.solo ? txt("삭제하고 다시 시작") : txt("삭제하고 나가기"),
               "red",
             ),
         );
@@ -1233,8 +1392,7 @@ try {
   render();
 } catch (e) {
   if (!$("#entry")) {
-    main.innerHTML =
-      '<section class="panel">서버에 연결할 수 없습니다. <button class="btn">다시 시도</button></section>';
+    main.innerHTML = `<section class="panel">${txt("서버에 연결할 수 없습니다.")} <button class="btn">${txt("다시 시도")}</button></section>`;
     main.querySelector("button").onclick = () => location.reload();
   }
 }

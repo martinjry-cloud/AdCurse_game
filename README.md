@@ -1,12 +1,20 @@
 # 인연록 · 저주인형 × 정화의 사도
 
-한국어 웹게임 초안. 가상의 코미디이며 현실의 인물에게 영향을 주지 않습니다. 실제 광고, 결제, 외부 분석, 외부 에셋 요청은 없습니다.
+한국어와 인도네시아어로 플레이하는 웹게임 시제품. 가상의 코미디이며 현실의 인물에게 영향을 주지 않습니다. 실제 광고, 결제, 외부 분석, 외부 에셋 요청은 없습니다.
 
 **[지인 초대 서버 다운로드 · Windows 10/11 64비트](https://github.com/martinjry-cloud/AdCurse_game/raw/66bd5541304076752f4a9daa51c248066d131fa5/Inyeon-Server-2.3-Windows-x64.exe)** · [PC에서 서버 여는 방법](WINDOWS_SERVER.md)
 
 **[혼자 하기 다운로드 · Windows 10/11 64비트 v2.3 · 53.4 MiB](https://github.com/martinjry-cloud/AdCurse_game/raw/4aed2711aa83c02529aa46122c9f52187e5db697/Inyeon-2.3-Windows-x64.exe)**
 
 [세 재질 타격과 정화 영상 · 소리 포함](reference/Inyeon-2.3.mp4) · [릴리스 안내](https://github.com/martinjry-cloud/AdCurse_game/releases/tag/v2.3.0) · [SHA-256 확인값](https://github.com/martinjry-cloud/AdCurse_game/raw/4aed2711aa83c02529aa46122c9f52187e5db697/Inyeon-2.3-Windows-x64.exe.sha256)
+
+## v2.5 시제품 · Boneka Apes
+
+Node.js 24로 `npm run local`을 실행하고 첫 화면의 **Indonesia**를 누르세요. **Tim Apes**에서는 불운 인형을 두드리고, **Tim Hoki**에서는 복제본에서 못을 뽑습니다. 한국판으로 돌아오면 기존 기록을 이어갑니다. 위 공개 다운로드는 v2.3입니다.
+
+[인도네시아판 설정과 검증 안내](INDONESIA.md) · [21초 플레이 영상 · 무음](reference/Boneka-Apes-2.5.mp4)
+
+인도네시아판의 로그인, 순위, 주간 결산과 보상 기록은 한국판과 분리됩니다. 사진 기능은 한국판에서만 사용할 수 있습니다. 인도네시아판의 **Alat**에는 점수에 영향을 주지 않는 장식 대여와 선택형 오디오 테스트가 있습니다. 실제 결제와 광고 송출은 없습니다.
 
 ## v2.4 시제품 · 내 얼굴 붙이기
 

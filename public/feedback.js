@@ -1,8 +1,10 @@
 import { playSound, contactMs } from "./sound.js";
+import { idMode } from "./locale.js";
+// Keep each reaction next to the one threshold used by both editions.
 const milestones = [
-  [10, "붉은 실이 떨린다…"],
-  [30, "촛불이 한쪽으로 기운다…"],
-  [50, "그림자가 따라오지 않는다."],
+  [10, "붉은 실이 떨린다…", "Hei, taliku bergoyang!"],
+  [30, "촛불이 한쪽으로 기운다…", "Pesawat kertasnya oleng!"],
+  [50, "그림자가 따라오지 않는다.", "Kok bayanganku kabur?"],
   [
     100,
     [
@@ -10,8 +12,9 @@ const milestones = [
       "나뭇결이 쩍 갈라진다.",
       "검은 쇠가 달아오른다.",
     ],
+    ["Jeramiku mulai terurai!", "Krek! Kayunya retak.", "Besinya mulai panas!"],
   ],
-  [300, "제단에 어둠이 내려앉는다."],
+  [300, "제단에 어둠이 내려앉는다.", "Kabut tinta mulai turun."],
   [
     500,
     [
@@ -19,13 +22,14 @@ const milestones = [
       "“나도 결이 있다고.”",
       "“내가 먼저 열 받겠어.”",
     ],
+    ["Wah, rambutku berantakan!", "Aku ikut iramanya, deh!", "Panas juga, ya!"],
   ],
-  [777, "“777번이나? 소원이라도 빌어 봐.”"],
-  [1000, "검은 기운이 흘러내린다."],
-  [1250, "실타래가 저절로 풀린다…"],
-  [1500, "그림자가 먼저 고개를 돌린다."],
-  [1750, "누가 날 부른 것 같은데…"],
-  [2000, "드디어 눈이 마주쳤다!"],
+  [777, "“777번이나? 소원이라도 빌어 봐.”", "777 ketukan! Hoki banget!"],
+  [1000, "검은 기운이 흘러내린다.", "Tinta hitam menetes!"],
+  [1250, "실타래가 저절로 풀린다…", "Taliku lepas sendiri!"],
+  [1500, "그림자가 먼저 고개를 돌린다.", "Bayanganku duluan lagi!"],
+  [1750, "누가 날 부른 것 같은데…", "Ada yang memanggilku?"],
+  [2000, "드디어 눈이 마주쳤다!", "Cilukba! Topeng tinta!"],
 ];
 export function nextReaction(total) {
   return (
@@ -189,7 +193,7 @@ function flicker(hit, strong) {
   );
   if (strong)
     react(
-      hit.parentElement.querySelector(".votive"),
+      hit.parentElement.querySelector(".votive, .paper-plane"),
       "wind",
       [
         { rotate: "0deg" },
@@ -374,12 +378,12 @@ export function strike(hit, index, d, volume, blue, progress, first) {
     const badge = effect(
       layer,
       "streak",
-      layer.clientWidth * 0.93,
+      layer.clientWidth * (idMode ? 0.06 : 0.93),
       layer.clientHeight * 0.05,
       [{ opacity: 1 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }],
       900,
     );
-    badge.textContent = count + " 연속";
+    badge.textContent = idMode ? "Kombo ×" + count : count + " 연속";
   }
   if (reduced.matches) return;
   const head = hit.querySelector('[data-head="' + index + '"]');
@@ -530,17 +534,24 @@ export function confirmed(
     }
     return;
   }
-  const total = turnHits ?? d.n.reduce((n, item) => n + item.h, 0);
+  const total =
+    !idMode && turnHits !== null
+      ? turnHits
+      : d.n.reduce((n, item) => n + item.h, 0);
   const before = total - batch;
   const happy = d.n.some((n) => n.t === 2 && n.h);
-  const phrases = happy
-    ? ["오늘도 고생 많았어.", "잠깐 쉬었다 해도 돼.", "우리 제법 친해졌네."]
-    : ["망치가 먼저 지치겠어.", "오늘도 야근이었어?", "우리 꽤 친해졌네."];
+  const phrases = idMode
+    ? happy
+      ? ["Kamu hebat!", "Istirahat dulu, yuk.", "Kita kompak, ya!"]
+      : ["Palunya mulai lelah!", "Ketukannya seru!", "Kita duet lagi?"]
+    : happy
+      ? ["오늘도 고생 많았어.", "잠깐 쉬었다 해도 돼.", "우리 제법 친해졌네."]
+      : ["망치가 먼저 지치겠어.", "오늘도 야근이었어?", "우리 꽤 친해졌네."];
   const change = milestones.find(([n]) => before < n && total >= n);
   const line =
     before >= 2000 && Math.floor(before / 100) < Math.floor(total / 100)
       ? phrases[Math.floor(total / 100) % phrases.length]
-      : change?.[1];
+      : change?.[idMode ? 2 : 1];
   if (!line) return;
   layer.querySelector(".quote")?.remove();
   const text = effect(
@@ -556,7 +567,8 @@ export function confirmed(
     ],
     2000,
   );
-  const reply = turnHits !== null && change && portraitLines[change[0]];
+  const reply =
+    !idMode && turnHits !== null && change && portraitLines[change[0]];
   text.textContent = reply || (Array.isArray(line) ? line[d.m] : line);
   if (reply && !reduced.matches) {
     const badge = hit.querySelector(".portrait-reaction");

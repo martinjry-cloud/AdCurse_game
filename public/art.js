@@ -1,3 +1,5 @@
+import { idMode } from "./locale.js";
+
 // Original layered landscapes and bound craft figures, in a 500 × 560 frame.
 const many = (n, fn) => Array.from({ length: n }, (_, i) => fn(i)).join("");
 function random(seed) {
@@ -10,8 +12,84 @@ const line = (d, c, w, o = 1) =>
 const circle = (x, y, r, c, o = 1) =>
   `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" opacity="${o}"/>`;
 const group = (t, a) => `<g transform="${t}">${a}</g>`;
+// Paper-cut bay at dusk or dawn. Keep the many small details in a few static
+// paths. Only the existing haze, lights and paper plane react to each strike.
+function bay(blue) {
+  const rnd = random(blue ? 24 : 81);
+  const stars = many(47, () => {
+    const size = rnd() > 0.8 ? 2 : 1;
+    return `M${Math.round(rnd() * 500)} ${Math.round(rnd() * 181)}h${size}v${size}h-${size}Z`;
+  });
+  let windows = "";
+  const city = many(25, (i) => {
+    const x = i * 20,
+      y = 188 - Math.round(rnd() * 63);
+    for (let j = y + 7; j < 194; j += 7) {
+      if (rnd() < 0.5) windows += `M${x + 5} ${j}h3v3h-3Z`;
+      if (rnd() < 0.3) windows += `M${x + 12} ${j}h3v3h-3Z`;
+    }
+    return `M${x} 209V${y}h5v-4h10v4h5V209Z`;
+  });
+  const ripples = many(46, (i) => {
+    const y = 216 + i * 3;
+    const x = i % 2 ? 375 + i * (rnd() * 4 - 2) : 470 * rnd();
+    return `M${Math.floor(x)} ${y}h${Math.round(rnd() * 44 + 6)}`;
+  });
+  const leaves = path(
+    "M0 0Q-14 -47 -8 -81Q4 -56 6 -13Q13 -76 55 -89Q42 -48 13 -13Q43 -41 77 -37Q48 -11 14 1Q43 -7 66 5Q39 13 0 0Z",
+    "var(--shore)",
+  );
+  const cloud = path(
+    "M0 0Q6 -12 31 -10C33 -34 68 -40 78 -17Q107 -25 115 -5L152 0Z",
+    "#fff8dd",
+    0.33,
+  );
+  return `<span aria-hidden="true" class="scene bay ${blue ? "dawn" : "dusk"}">
+    <span class="sun"></span>
+    <svg class="coast" viewBox="0 0 500 560" preserveAspectRatio="none">
+      ${path(stars, "#fff6d7", 0.85)}
+      ${group("translate(-25 84)", cloud)}
+      ${group("translate(305 113) scale(.87 .76)", cloud)}
+      ${group("translate(151 112) scale(.52 .48)", cloud)}
+      ${line("M112 93q10 -3 15 5q3 -11 13 -12M145 68q6 -2 10 4q2 -8 10 -8", "var(--ridge)", 2.4)}
+      ${path("M0 108Q69 115 98 166L168 133L253 185L318 148L339 161L401 119L500 161V220H0Z", "var(--ridge)", 0.55)}
+      ${path(city, "var(--city)")}
+      ${path(windows, "#ffefac", 0.73)}
+      ${path("M0 202Q84 188 198 200Q307 209 500 193V228H0Z", "var(--shore)")}
+      ${path("M0 211H500V560H0Z", "var(--sea)")}
+      ${line(ripples, "var(--glint)", 2.4, 0.5)}
+      ${path("M0 262Q103 300 151 423H327Q392 291 500 279V560H0Z", "var(--shore)")}
+      ${group("translate(12 293) scale(1.25)", leaves)}
+      ${group("translate(74 341) rotate(12)", leaves)}
+      ${group("translate(488 300) scale(-1.3 1.3)", leaves)}
+      ${group("translate(426 338) scale(-.8 .8)", leaves)}
+    </svg>
+    <span class="haze"></span>
+    <svg class="paper-plane" viewBox="0 0 64 51">
+      ${path("M2 12L62 2L36 48L25 28L10 38L14 21Z", "#ffbe50")}
+      ${path("M2 12L62 2L14 21ZM19 24L62 2L36 48Z", "#fff6cc")}
+      ${path("M19 24L10 38L25 28Z", "#b75737")}
+    </svg>
+    <span class="lights">${[
+      [9, 30],
+      [31, 17],
+      [74, 29],
+      [89, 42],
+      [65, 54],
+      [22, 52],
+      [15, 64],
+    ]
+      .map(
+        ([x, y], i) =>
+          `<i style="left:${x}%;top:${y}%;animation-delay:-${i * 1.37}s"></i>`,
+      )
+      .join("")}</span>
+    <span class="pool"></span>
+  </span>`;
+}
 // The painted sky and altar stay still. Only the light and near objects move.
 export function landscape(blue) {
+  if (idMode) return bay(blue);
   const lights = blue
     ? [
         [14, 47],
@@ -287,6 +365,111 @@ function portraitMood(hits, happy) {
   return ["ready", ""];
 }
 
+// Public topic IDs are stable. Draw the inconvenience as a picture instead of
+// displaying a player's private note or accepting arbitrary SVG from a tag.
+const topics = [
+  "M-12 6V0L-8 -8H8L12 0V6ZM-9 6V10M9 6V10M-12 0H12M-8 3H-6M6 3H8", // traffic
+  "M-10 9V6M-3 9V0M4 9V-5M11 9V-11", // signal
+  "M-12 -4Q0 -15 12 -4M-8 2Q0 -6 8 2M-3 7Q0 4 3 7M0 11V11", // Wi-Fi
+  "M0 -11A11 11 0 1 1 0 11A11 11 0 1 1 0 -11M0 -6V0L6 3", // deadline
+  "M0 -8A9 9 0 1 1 0 10A9 9 0 1 1 0 -8M0 -3V1H4M-12 -7L-8 -11M12 -7L8 -11M-8 11L-6 8M8 11L6 8", // alarm
+  "M-12 0Q-11 -10 0 -10Q11 -10 12 0Q6 -3 0 0Q-6 -3 -12 0ZM0 0V8Q-4 13 -6 8", // rain
+  "M-5 1A6 6 0 1 1 -5 -11A6 6 0 1 1 -5 1M0 0L10 10M4 4L7 1M8 8L11 5", // key
+  "M-11 -6L0 -11L11 -6V6L0 11L-11 6ZM-11 -6L0 0L11 -6M0 0V11M-6 -8L5 -3", // parcel
+  "M-12 -7H9V7H-12ZM12 -2V2M-8 -3V3", // battery
+  "M-12 -8H12V-2Q7 0 12 3V8H-12V3Q-7 0 -12 -2ZM-3 4V-4H3L-3 4", // queue ticket
+  "M-12 0H12Q9 9 0 9Q-9 9 -12 0ZM-6 -5Q-8 -8 -5 -11M0 -5Q-2 -8 1 -11M6 -5Q4 -8 7 -11", // meal
+  "M-12 -8H12V8H-12ZM-12 -7L0 2L12 -7", // message
+  "M-9 -1H9V11H-9ZM-6 -1V-5A6 6 0 0 1 6 -5V-1M0 4V7", // password
+  "M-8 -11H8V10H-8ZM-3 -5H3M-3 0H3M-3 5H1", // tasks
+  "M-9 -10H9V8H-9ZM-9 -6H9M-9 1H9M-6 11V8M6 11V8M-6 4H-5M6 4H5", // bus
+  "M-11 7V-6L-5 -3L-1 -7L6 -1Q12 -1 12 7ZM-11 3H12M-1 -1L1 -4", // shoe
+  "M-11 11L-9 4L6 -11L11 -6L-4 9ZM-8 4L-4 8M3 -8L8 -3", // pen
+  "M-9 -5H9L6 11H-6ZM-11 -5H11M0 -5L3 -11H9M-7 1H7", // drink
+  "M-12 -9H-3L0 -6H12V9H-12ZM-12 -2H12", // file
+  "M-12 -9H12V6H-12ZM0 6V10M-6 10H6M0 -5V-2M0 2V2", // screen
+];
+const sparkle = "M0 -10Q1 -1 8 0Q1 1 0 10Q-1 1 -8 0Q-1 -1 0 -10Z";
+function topicBubble(topic, blue, purified) {
+  const tag = Number.isInteger(topic) && topics[topic] ? topic : blue ? 5 : 0;
+  return `<g class="topic" data-topic="${tag}" transform="translate(-69 52) rotate(-8)" stroke="#1f2049" stroke-linejoin="round">
+      <path d="M14 16A22 22 0 1 1 21 7L30 20Z" fill="${blue ? "#9cf8e6" : "#ffcf68"}" stroke-width="2.5"/>
+      ${circle(0, 0, 17, "#fffbec")}
+      ${line(purified ? "M-9 0L-2 7L10 -7" : topics[tag], "#26234c", 2.8)}
+    </g>`;
+}
+
+function buttonFace(hits, happy, stage) {
+  const grin = happy || stage >= 2;
+  const eyes = [-1, 1]
+    .map((side) => {
+      const closed =
+        happy || (side < 0 && ((hits >= 10 && hits < 50) || stage >= 2));
+      const eye = closed
+        ? line("M-6 1Q0 -8 6 1", "#fff1be", 6) +
+          line("M-6 1Q0 -8 6 1", "#201935", 3.6)
+        : circle(0, 0, 7, "#fff2ca") +
+          circle(0, 0, 5.7, "#191532") +
+          (hits >= 500 && stage < 2
+            ? group("scale(.52)", path(sparkle, "#ffdb5c"))
+            : circle(-1.5, -1.8, 2.1, "#fff") + circle(2, 2, 1, "#9deff9"));
+      return group(
+        `translate(${side * 13} 67)`,
+        eye + `<ellipse cy="9" rx="4.8" ry="2.6" fill="#ff7a78"/>`,
+      );
+    })
+    .join("");
+  const mouth = grin
+    ? "M-7 77Q0 80 7 77Q0 93 -7 77Z"
+    : hits >= 100
+      ? "M-3 80a3 4 0 1 0 6 0a3 4 0 1 0 -6 0"
+      : "M-5 77q5 8 10 0";
+  return `<g class="expression" style="transform-origin:0px 98px;transform-box:view-box;transform:rotate(var(--head-angle, 0deg))">
+    ${stage >= 2 ? '<path class="ink-mask" fill="#19162e" stroke="#8b80ed" d="M3 60Q5 54 13 57Q22 54 21 70L19 82Q16 87 15 81Q14 74 6 72Q0 69 3 60Z"/>' : ""}
+    ${eyes}
+    ${line(mouth, "#fff1be", 4.5)}
+    <path d="${mouth}" fill="${grin || hits >= 100 ? "#451e3c" : "none"}" stroke="#241632" stroke-width="2.7" stroke-linecap="round"/>
+    ${grin ? line("M-2 81Q0 80 2 81", "#ff9897", 2) : ""}
+    ${hits >= 50 && hits < 100 ? path("M26 46Q15 61 26 62Q37 61 26 46", "#8bf1ff") : ""}
+    ${soot(2, stage, true)}
+    ${hairClips}
+  </g>`;
+}
+
+function orbit(purified) {
+  return `<g class="${purified ? "purified" : "ink"}">${many(8, (i) => {
+    const x = [-56, 42, -81, 93, -88, 68, 38, 59][i];
+    const y = [185, 194, 208, 234, 72, 66, 35, 140][i];
+    const size = i % 2 ? 0.68 : 1;
+    return group(
+      `translate(${x} ${y}) scale(${size})`,
+      purified
+        ? path(sparkle, i % 2 ? "#fff5b9" : "#b7fff3")
+        : circle(0, 0, 7, "#9287ee") +
+            circle(0, 0, 6, "#141631") +
+            circle(-2, -3, 1.5, "#b4bdff"),
+    );
+  })}</g>`;
+}
+
+// All three trial decorations fit together. CSS tracks the server's list of
+// active rentals, even if the user returns one with the same doll mounted.
+const hairClips = `<g fill="none" stroke="#302247" stroke-width="1.7" stroke-linejoin="round">
+  <g class="ember" display="none" transform="translate(-28 27) rotate(-21)">
+    <path fill="#ff9d3b" d="M0 -18Q18 0 9 8Q0 15 -8 8Q-13 3 -8 -8L-4 -2Q1 -8 0 -18Z"/>
+    ${path("M0 8Q-6 7 0 -3Q6 6 0 8", "#fff29d")}
+  </g>
+  <g class="mint" display="none" transform="translate(22 34)">
+    <path fill="#6ff1c1" d="M0 0Q-16 0 -15 -13Q-3 -14 0 0Q3 -20 18 -21Q20 -6 0 0L0 6Z"/>
+    ${line("M1 0L10 -12M-1 0L-8 -8", "#14987f", 1.5)}
+  </g>
+</g>`;
+const brooch = `<g stroke="#302247" stroke-width="1.7" class="violet" display="none" transform="translate(0 106)">
+    ${circle(0, 0, 11, "#e4bdff")}
+    ${circle(0, 0, 8, "#8650bb")}
+    ${group("scale(.8)", path(sparkle, "#fff2bf"))}
+  </g>`;
+
 export function doll(
   d,
   blue,
@@ -322,8 +505,11 @@ export function doll(
       : hits >= 500
         ? "M-16 17l8 -6 8 6 8 -6 8 6"
         : "M-7 14H7";
-  const face =
-    happy || hits >= 100
+  const face = idMode
+    ? topicBubble(d.tags?.[0], blue, purified) +
+      buttonFace(hits, happy || (blue && d.n.every((n) => !n.total)), stage) +
+      brooch
+    : happy || hits >= 100
       ? `<g class="expression" style="transform-origin:0px 98px;transform-box:view-box;transform:rotate(var(--head-angle, 0deg))">` +
         soot(m, stage, true) +
         group(
@@ -373,15 +559,20 @@ export function doll(
     soot(m, stage, false) +
     (stage ? drip(-12, 145, 40) + drip(12, 147, 47) : "") +
     d.n.map((n, i) => wear(n, i, m, id)).join("") +
-    (purified
-      ? `<g class="purified">
+    (idMode
+      ? purified || stage
+        ? orbit(purified)
+        : ""
+      : purified
+        ? `<g class="purified">
       <ellipse cx="-19" cy="74" rx="6" ry="3" fill="#fa7682" opacity=".8"/>
       <ellipse cx="19" cy="74" rx="6" ry="3" fill="#fa7682" opacity=".8"/>
       ${many(7, (i) => group("translate(0 119) rotate(" + (i - 3) * 21 + ")", path("M0 0 Q-10 -14 0 -28 Q10 -14 0 0", "#eaffff", 0.84)))}
       ${circle(0, 116, 5, "#ffe6a2")}
     </g>`
-      : "") +
-    (portraitFrame(m, id, portrait, turnHits ?? hits, happy) || face) +
+        : "") +
+    ((!idMode && portraitFrame(m, id, portrait, turnHits ?? hits, happy)) ||
+      face) +
     d.n
       .map((n, i) => {
         if (n.left === 0) return "";

@@ -1,7 +1,8 @@
 // All ten scores have one target on every second (two quarter notes).
-export function chart(now) {
-  const day = Math.floor((now + 32400000) / 86400000);
-  const epoch = day * 86400000 - 32400000;
+export function chart(now, utcHours = 9) {
+  const offset = utcHours * 3600000;
+  const day = Math.floor((now + offset) / 86400000);
+  const epoch = day * 86400000 - offset;
   const elapsed = now - epoch;
   return {
     day,
