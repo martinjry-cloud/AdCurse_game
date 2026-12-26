@@ -1,4 +1,5 @@
 // One market per SQLite database. A URL or a request field is never a DB path.
+import { join } from "node:path";
 import { rules, trial } from "./rules.js";
 
 export const KR = {
@@ -95,7 +96,13 @@ export const ID = {
   },
 };
 
-export function idFile(kr = process.env.DB || "game.sqlite") {
+// Source launches share the pre-v2.5 repository-root save. Desktop, solo
+// and Docker set DB explicitly, including when started outside this tree.
+export function databaseFile() {
+  return process.env.DB || join(import.meta.dirname, "..", "game.sqlite");
+}
+
+export function idFile(kr = databaseFile()) {
   if (kr === ":memory:") return kr;
   if (kr.startsWith("file:"))
     throw Error("인도네시아판은 DB 파일 경로를 지정하세요");

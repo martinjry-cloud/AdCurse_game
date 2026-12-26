@@ -3,11 +3,11 @@
 Python 3.11 이상과 Go 1.24 이상의 표준 라이브러리를 사용합니다. Linux에서도 Windows용 단일 콘솔 실행 파일을 만들 수 있습니다.
 
 1. [공식 Node.js 24.22.3 Windows x64 압축 파일](https://nodejs.org/dist/v24.22.3/node-v24.22.3-win-x64.zip)을 저장소 밖에 내려받습니다. 압축을 풀지 마세요. 빌드 스크립트가 SHA-256을 확인합니다.
-2. 저장소 루트에서 아래 명령으로 캐시 검증 테스트와 빌드를 실행합니다.
+2. 저장소의 `저주정화게임` 폴더에서 아래 명령으로 캐시 검증 테스트와 빌드를 실행합니다.
 
 ```sh
 go test tools/windows/cache.go tools/windows/cache_test.go
-python tools/windows/build.py ../node-v24.22.3-win-x64.zip ../Inyeon-2.5-Preview-Windows-x64.exe
+python tools/windows/build.py ../../node-v24.22.3-win-x64.zip ../../Inyeon-2.5-Preview-Windows-x64.exe
 ```
 
 빌드 스크립트는 임시 폴더에 실행에 필요한 파일과 Node 실행 파일, 라이선스를 묶습니다. 개인 DB, 초대 정보와 환경 설정 파일은 제외합니다. 배포할 파일은 생성한 EXE 하나입니다. 원본 파일과 Python, zlib, Go 버전을 맞추면 동일한 빌드를 재현할 수 있습니다.
@@ -21,7 +21,7 @@ python tools/windows/build.py ../node-v24.22.3-win-x64.zip ../Inyeon-2.5-Preview
 빌드할 때 [cloudflared 2026.12.2 Windows x64](https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe)와 [Apache 2.0 라이선스](https://raw.githubusercontent.com/cloudflare/cloudflared/2026.12.2/LICENSE)를 각각 `cloudflared-windows-amd64.exe`, `cloudflared-LICENSE`로 외부 폴더에 원본 그대로 저장합니다. 두 파일의 SHA-256을 빌드 도구에서 확인합니다.
 
 ```sh
-python tools/windows/build.py --server ../cloudflared ../node-v24.22.3-win-x64.zip ../Inyeon-Server-2.5-Preview-Windows-x64.exe
+python tools/windows/build.py --server ../../cloudflared ../../node-v24.22.3-win-x64.zip ../../Inyeon-Server-2.5-Preview-Windows-x64.exe
 ```
 
 서버판은 desktop.js로 시작합니다. 기본 데이터 위치는 `%LOCALAPPDATA%\InyeonServer`입니다. [서버 실행 안내](../../WINDOWS_SERVER.md)를 참고하세요. 터널 실행 시 번들 안의 빈 설정 파일을 지정하고 사용자 터널 환경 변수를 전달하지 않습니다. Windows 자동 검사 스크립트는 windows-x64 브랜치의 server_smoke.py에 있습니다.

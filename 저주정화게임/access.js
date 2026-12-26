@@ -1,8 +1,8 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 
-import { KR, checkMarket } from "./markets.js";
-export function openDB(file = process.env.DB || "game.sqlite", market = KR) {
+import { KR, checkMarket, databaseFile } from "./markets.js";
+export function openDB(file = databaseFile(), market = KR) {
   const db = new DatabaseSync(file);
   try {
     checkMarket(db, market, true);

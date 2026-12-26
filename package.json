@@ -1,13 +1,13 @@
 {
-  "name": "inyeon-draft",
+  "name": "adcurse-game",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "start": "node server.js",
-    "local": "node local.js",
-    "test": "node --test"
+    "start": "node 저주정화게임/server.js",
+    "local": "node 저주정화게임/local.js",
+    "test": "npm --prefix 저주정화게임 test"
   }
 }

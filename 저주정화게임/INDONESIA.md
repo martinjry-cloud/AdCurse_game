@@ -2,6 +2,8 @@
 
 **v2.5 시제품**은 같은 서버에서 한국판과 인도네시아판을 따로 운영할 수 있다. 게임은 가상의 불운을 다루며 현실의 사람과 사건에 영향을 주지 않는다. 브랜드와 번역은 현지 검수 전 초안이다.
 
+이 문서의 Node.js·Python 명령은 `저주정화게임` 폴더에서 실행한다. Docker Compose 명령과 `.env` 설정은 저장소 최상위를 기준으로 한다.
+
 ## 먼저 플레이해 보기
 
 - **혼자 하기** — Node.js 24에서 `npm run local`을 실행하거나 v2.5 로컬 EXE를 연다. 한국판 첫 화면에서 **Indonesia**를 누르면 별도의 인도네시아판이 열린다. 인도네시아판 첫 화면의 **한국판**을 누르면 기존 기록으로 돌아간다. 공개 다운로드 v2.3에는 이 메뉴가 없다.
@@ -50,7 +52,7 @@ npm start
 
 기존 서버를 갱신하기 전에 `node admin.js backup before-25.sqlite`로 새 백업을 만들고 경로가 기존 운영 DB와 다른지 확인한다. 혼자 하기는 프로그램을 완전히 닫은 뒤 사용자 저장 폴더를 백업할 수 있다.
 
-- 한국판은 기존 파일과 스키마를 유지한다. 인도네시아판은 `DB` 파일명에 `.id.sqlite`를 붙여 새로 초기화한다. 기본 파일은 `game.sqlite.id.sqlite`, 혼자 하기는 `%LOCALAPPDATA%\InyeonLocal\local.sqlite.id.sqlite`다. 코드나 기록을 다른 시장으로 복사하지 않는다.
+- 한국판은 기존 파일과 스키마를 유지한다. 인도네시아판은 `DB` 파일명에 `.id.sqlite`를 붙여 새로 초기화한다. 기본 파일은 저장소 최상위의 `game.sqlite.id.sqlite`, 혼자 하기는 `%LOCALAPPDATA%\InyeonLocal\local.sqlite.id.sqlite`다. 코드나 기록을 다른 시장으로 복사하지 않는다.
 - `checkMarket`이 SQLite 스키마를 확인하고 새 ID 파일에만 `game_market` 표지를 만든다. 기존 한국 DB를 ID로 열거나 ID 파일을 KR로 열면 중단한다. ID 전용 테이블은 해당 모듈에서 반복 실행 가능한 방식으로 생성한다. 초대·세션 쿠키, 닉네임, 시즌, 랭킹, 복제본, 안개, 재고, 보상과 메모 키가 분리된다.
 - `BACKUP_DIR` 사용 시 ID 일일 백업은 하위 `ID` 폴더에 저장한다. Windows 콘솔에서 `B` 또는 종료 시 한국판은 `latest.sqlite`, 활성화한 인도네시아판은 `latest-id.sqlite`로 보관한다. 백업에서 로그인 세션은 제외한다. 수동 백업은 별도로 관리한다.
 - ID 전용 검사는 `node admin.js --id check`, 백업은 `node admin.js --id backup id-backup.sqlite`, 원본 대조는 `node admin.js --id preflight id-backup.sqlite`로 수행한다. 복구 시 서버를 중지하고 원본과 WAL·SHM을 함께 보존한 후 같은 판의 빈 경로에서 검사한 사본을 사용한다.

@@ -1,6 +1,6 @@
 services:
   game:
-    build: .
+    build: ./저주정화게임
     restart: unless-stopped
     environment:
       SECURE_COOKIE: "1"
@@ -30,7 +30,7 @@ services:
       - "${BIND_IP:-0.0.0.0}:${HTTP_PORT:-80}:80"
       - "${BIND_IP:-0.0.0.0}:${HTTPS_PORT:-443}:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./저주정화게임/Caddyfile:/etc/caddy/Caddyfile:ro
       - certs:/data
       - config:/config
 volumes:
