@@ -25,3 +25,13 @@ python tools/windows/build.py --server ../../cloudflared ../../node-v24.22.3-win
 ```
 
 서버판은 desktop.js로 시작합니다. 기본 데이터 위치는 `%LOCALAPPDATA%\InyeonServer`입니다. [서버 실행 안내](../../WINDOWS_SERVER.md)를 참고하세요. 터널 실행 시 번들 안의 빈 설정 파일을 지정하고 사용자 터널 환경 변수를 전달하지 않습니다. Windows 자동 검사 스크립트는 windows-x64 브랜치의 server_smoke.py에 있습니다.
+
+## 세 프로젝트 통합 테스트용 EXE
+
+저장소 최상위에서 공식 Node.js ZIP을 지정합니다. 이 빌드에는 두 게임과 Suara 테스트 서버, 브라우저 시작 화면이 포함됩니다.
+
+```sh
+python 저주정화게임/tools/windows/build.py --demo ../node-v24.22.3-win-x64.zip ../AdCurse-TEST-Windows-x64.exe
+```
+
+실행하면 `%LOCALAPPDATA%\AdCurseDemo\app`에 프로그램을 검증하고 설치합니다. 기본 브라우저로 http://127.0.0.1:3200/ 을 엽니다. `--no-browser`로 자동 열기를 끌 수 있습니다. 외부 접속용 터널은 포함하지 않습니다. 빌드 결과에는 코드 서명이 없어 Windows에서 경고가 표시될 수 있습니다.

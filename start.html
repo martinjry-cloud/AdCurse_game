@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>AdCurse · 로컬 테스트</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: "Segoe UI", "Malgun Gothic", system-ui, sans-serif;
+        color: #1c2932;
+        background: #f6f5f0;
+        margin: 0;
+        word-break: keep-all;
+      }
+      main {
+        max-width: 1040px;
+        padding: clamp(20px, 5vw, 60px) 24px;
+        margin: auto;
+      }
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      header,
+      footer,
+      .platform,
+      .box {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      header,
+      footer {
+        justify-content: space-between;
+      }
+      header {
+        border-bottom: 1px solid #c8cfca;
+        padding-bottom: 18px;
+      }
+      .brand {
+        font-size: 24px;
+        letter-spacing: -1.2px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        font-weight: 800;
+      }
+      .brand i {
+        display: inline-grid;
+        place-content: center;
+        width: 34px;
+        height: 34px;
+        border-radius: 11px;
+        background: #192e34;
+        transform: rotate(-8deg);
+      }
+      .state {
+        color: #345555;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 650;
+      }
+      .state:before {
+        content: "";
+        display: block;
+        width: 8px;
+        height: 8px;
+        background: #1d976d;
+        border-radius: 50%;
+      }
+      h1 {
+        font-size: clamp(26px, 3.3vw, 38px);
+        letter-spacing: -0.06em;
+        margin: 34px 0 24px;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 20px;
+      }
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+      a:focus-visible {
+        outline: 4px solid #2870d6;
+        outline-offset: 3px;
+      }
+      .game,
+      .platform {
+        border-radius: 23px;
+        position: relative;
+        overflow: hidden;
+      }
+      .game {
+        border: 1px solid #162d3e14;
+        display: block;
+      }
+      .game:first-child {
+        background: radial-gradient(ellipse at 48% 35%, #e0ffcd, #a7eed8);
+        color: #113e3b;
+      }
+      .boneka {
+        background:
+          linear-gradient(#211d4d0d 38%, #18163a 70%),
+          url("altar.webp") center 44% / cover,
+          #211d4d;
+        color: white;
+      }
+      .art {
+        height: clamp(190px, 26vh, 260px);
+        display: block;
+        width: 100%;
+        object-fit: contain;
+        transition: transform 0.25s ease;
+        margin-top: 18px;
+      }
+      .boneka .art {
+        filter: drop-shadow(0 8px 13px #130c37a0);
+      }
+      .box {
+        justify-content: space-between;
+        padding: 8px 28px 28px;
+      }
+      small {
+        font-size: 12px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+      }
+      h2 {
+        font-size: clamp(26px, 3vw, 35px);
+        letter-spacing: -0.045em;
+        font-weight: 800;
+      }
+      p {
+        font-size: 15px;
+        line-height: 1.55;
+        opacity: 0.9;
+        margin-top: 4px;
+      }
+      .go {
+        display: grid;
+        flex-shrink: 0;
+        place-items: center;
+        background: #193f3c;
+        color: white;
+        width: 48px;
+        height: 48px;
+        border-radius: 50%;
+        font-size: 24px;
+        transition: transform 0.25s ease;
+      }
+      .boneka .go,
+      .platform .go {
+        background: #fff;
+        color: #1f2448;
+      }
+      a:hover .art {
+        transform: translateY(-5px) rotate(-2deg);
+      }
+      a:hover .go {
+        transform: translateX(4px);
+      }
+      .platform {
+        padding: 23px 28px;
+        background: #1a3138;
+        color: #fcfffa;
+        margin: 20px 0;
+        gap: 23px;
+      }
+      .platform h2 {
+        font-size: 23px;
+      }
+      .platform .go {
+        margin-left: auto;
+      }
+      .platform svg {
+        width: 64px;
+        height: 64px;
+        flex-shrink: 0;
+        background: #62eed0;
+        padding: 12px;
+        border-radius: 18px;
+      }
+      footer {
+        font-size: 14px;
+        color: #4f5c62;
+        flex-wrap: wrap;
+        margin: 24px 0;
+      }
+      footer a {
+        font-weight: 700;
+        text-decoration: underline;
+        text-underline-offset: 4px;
+      }
+      @media (max-width: 700px) {
+        main {
+          padding: 20px 16px;
+        }
+        .grid {
+          grid-template-columns: auto;
+          gap: 14px;
+        }
+        .art {
+          height: 160px;
+        }
+        .box,
+        .platform {
+          padding: 16px;
+          gap: 12px;
+        }
+        .go {
+          width: 39px;
+          height: 39px;
+        }
+        .platform {
+          margin-top: 14px;
+        }
+        .platform svg {
+          display: none;
+        }
+        p {
+          font-size: 14px;
+        }
+        h1 {
+          margin: 20px 0;
+        }
+        footer {
+          line-height: 1.6;
+        }
+        .brand {
+          font-size: 21px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        * {
+          transition: none !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <i
+            ><svg
+              width="24"
+              height="24"
+              viewBox="0 0 24 24"
+              fill="#9cf7d0"
+              aria-hidden="true"
+            >
+              <path
+                d="M12 0Q13 10 24 12 13 13 12 24 11 13 0 12 11 10 12 0"
+              /></svg></i
+          >AdCurse
+        </div>
+        <span class="state">로컬 테스트</span>
+      </header>
+      <h1>어떤 게임을 해볼까요?</h1>
+      <div class="grid">
+        <a class="game" href="{{voice}}/" target="_blank" rel="noopener">
+          <img class="art" alt="" src="kiko.svg" />
+          <div class="box">
+            <div>
+              <small>음성 퀴즈</small>
+              <h2>Kuis Kicau</h2>
+              <p>키코와 함께 인도네시아어 OX 퀴즈 5문제</p>
+            </div>
+            <span class="go" aria-hidden="true">↗</span>
+          </div>
+        </a>
+        <a
+          class="game boneka"
+          href="{{curse}}/id"
+          target="_blank"
+          rel="noopener"
+        >
+          <img class="art" alt="" src="red0.webp" />
+          <div class="box">
+            <div>
+              <small>저주정화게임</small>
+              <h2>Boneka Apes</h2>
+              <p>리듬에 맞춰 못을 박거나 뽑아 보세요.</p>
+            </div>
+            <span class="go" aria-hidden="true">↗</span>
+          </div>
+        </a>
+      </div>
+      <a class="platform" href="{{ads}}/" target="_blank" rel="noopener">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <path
+            stroke="#122930"
+            fill="none"
+            stroke-width="3.6"
+            stroke-linecap="round"
+            d="M4 14v5m6-11v16m6-20v24m6-18v13m6-10v4"
+          />
+        </svg>
+        <div>
+          <h2>Suara · 오디오 광고 관리</h2>
+          <p>
+            서버 창의 로그인 키로 캠페인과 두 게임의 재생 기록을 확인하세요.
+          </p>
+        </div>
+        <span class="go" aria-hidden="true">↗</span>
+      </a>
+      <footer>
+        <span>이용 중에는 서버 창을 열어 두세요. 실제 과금은 없습니다.</span
+        ><a href="{{curse}}/" target="_blank" rel="noopener"
+          >인연록 한국판 열기 ↗</a
+        >
+      </footer>
+    </main>
+  </body>
+</html>

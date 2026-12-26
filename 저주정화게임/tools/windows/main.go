@@ -24,6 +24,8 @@ func run() error {
 	folder, script := "InyeonLocal", "local.js"
 	if edition == "server" {
 		folder, script = "InyeonServer", "desktop.js"
+	} else if edition == "demo" {
+		folder, script = "AdCurseDemo", "demo.js"
 	}
 	dir, err := install(filepath.Join(base, folder, "app"), payload)
 	if err != nil {
@@ -36,6 +38,8 @@ func run() error {
 	args := []string{script}
 	if len(os.Args) == 2 && os.Args[1] == "--no-browser" {
 		args = append(args, "--no-browser")
+	} else if edition == "demo" {
+		args = append(args, "--open")
 	}
 	cmd := exec.Command(filepath.Join(dir, "runtime", "node.exe"), args...)
 	cmd.Dir = dir
@@ -50,6 +54,8 @@ func run() error {
 func main() {
 	if edition == "server" {
 		fmt.Println("인연록 2.5 시제품 · 초대 서버를 준비합니다.")
+	} else if edition == "demo" {
+		fmt.Println("AdCurse · 로컬 통합 테스트를 준비합니다.")
 	} else {
 		fmt.Println("인연록 2.5 시제품 · 로컬 게임을 준비합니다.")
 	}

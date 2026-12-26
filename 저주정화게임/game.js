@@ -37,7 +37,7 @@ function draw(weights) {
 function check(v, msg = "잘못된 요청입니다") {
   if (!v) throw new Error(msg);
 }
-export function game(file = ":memory:", market = KR) {
+export function game(file = ":memory:", market = KR, remote = null) {
   const { rules: r, trial } = market;
   const idMarket = market === ID;
   const db = file instanceof DatabaseSync ? file : new DatabaseSync(file);
@@ -144,7 +144,7 @@ export function game(file = ":memory:", market = KR) {
       return pulse;
     }
     p.stock ??= [0, 0, 0, 0];
-    let judgment;
+    let judgment, dispatchAudio;
     // The client selects by inventory position. Older hit saves used REPLACE,
     // which moved the last struck doll to the end of SQLite's row order.
     const dolls = all(
@@ -206,6 +206,11 @@ export function game(file = ":memory:", market = KR) {
           break;
         case "audio":
           check(idMarket);
+          if (remote) {
+            // The server performs network I/O only after this transaction commits.
+            dispatchAudio = ads.view(uid, p, now).status !== "REWARDED";
+            break;
+          }
           ads.action(uid, p, b, now);
           if (
             b.event === "ACCEPT" &&
@@ -466,7 +471,11 @@ export function game(file = ":memory:", market = KR) {
         ? {
             theme: ID.theme(w),
             cheers: ID.cheers,
-            audio: ads.view(uid, p, now),
+            audio:
+              remote && ads.view(uid, p, now).status !== "REWARDED"
+                ? remote.view(uid, String(day))
+                : ads.view(uid, p, now),
+            ...(dispatchAudio ? { dispatchAudio } : {}),
             rentals: loans.view(uid, p, now, end),
           }
         : {}),
@@ -503,6 +512,7 @@ export function game(file = ":memory:", market = KR) {
     live.erase(uid);
     loans?.erase(uid);
     ads?.erase(uid);
+    remote?.erase(uid);
     if (idMarket) {
       run("delete from beta_milestones where owner=?", uid);
       run("delete from blocked where owner=? or other=?", uid, uid);

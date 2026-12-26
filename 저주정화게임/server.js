@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { openDB, authenticate, login, logout, lifetime } from "./access.js";
+import { milestones } from "./beta.js";
 import { game } from "./game.js";
 import { rules } from "./rules.js";
 import { KR, ID, idFile } from "./markets.js";
@@ -8,9 +9,49 @@ import { idError } from "./public/locale.js";
 import { join } from "node:path";
 import { daily } from "./backup.js";
 process.umask(0o077);
+// Standalone v2.5 packages still work without the sibling service.
+const adapter =
+  process.env.ADS_URL &&
+  process.env.ID_TEST_AUDIO !== "0" &&
+  process.env.TRIAL_REWARDS !== "0"
+    ? (await import("../독립오디오광고플랫폼/publisher.js")).publisher
+    : null;
+
 function service(market) {
   const db = market === ID ? openDB(idFile(), ID) : openDB();
-  return { db, act: game(db, market), market };
+  const mark = adapter && market === ID ? milestones(db) : null;
+  const remote =
+    mark &&
+    adapter(db, {
+      app: "curse-id",
+      grant(uid, link, event, digest) {
+        const day = Number(link.roundId);
+        // Both the standalone and connected modes share the same daily limit.
+        const inserted = db
+          .prepare(
+            "insert or ignore into publisher_reward_inbox values(?,?,?,?,?,?,?)",
+          )
+          .run(
+            event.event_id,
+            link.id,
+            link.external,
+            digest,
+            uid,
+            day,
+            Date.now(),
+          );
+        if (!inserted.changes) return;
+        const update = db
+          .prepare(
+            `update players set data=json_set(data,'$.bag[0]',json_extract(data,'$.bag[0]')+1)
+          where id=? and json_type(data,'$.bag[0]')='integer'`,
+          )
+          .run(uid);
+        if (!update.changes) throw Error("Pemain tidak ditemukan.");
+        mark(uid, day, "audio_reward");
+      },
+    });
+  return { db, act: game(db, market, remote), market, remote, mark };
 }
 const korea = service(KR);
 let indonesia;
@@ -131,6 +172,7 @@ export async function handleRequest(
   );
   res.setHeader("Referrer-Policy", "no-referrer");
   res.setHeader("X-Robots-Tag", "noindex, nofollow");
+  if (indonesia?.remote && (await indonesia.remote.route(req, res))) return;
   if (path === "/healthz") {
     try {
       if (backupFailed) throw Error();
@@ -248,7 +290,24 @@ export async function handleRequest(
     }
     if (["begin", "claim", "cancel"].includes(body.op))
       return fail(403, "비공개 테스트에서는 상점을 이용할 수 없습니다");
-    const data = act(player, body);
+    let data = act(player, body);
+    if (target.remote && data.compact && ["hit", "pull"].includes(body.op))
+      target.remote.interrupt(player, String(data.day));
+    if (data.dispatchAudio) {
+      const result = await target.remote.action(player, String(data.day), body);
+      const owner = db
+        .prepare(
+          "select json_extract(data,'$.local') as local from players where id=?",
+        )
+        .get(player);
+      if (owner?.local !== data.local)
+        return fail(409, "계정이 변경됐습니다. 다시 입장해 주세요.");
+      if (body.event === "ACCEPT" && result.status === "RESERVED")
+        target.mark(player, data.day, "audio_accept");
+      if (result.status === "CANCELLED")
+        target.mark(player, data.day, "audio_stop");
+      data = act(player, { op: "state" });
+    }
     if (!localPlayer && body.op === "erase") cookie("");
     res.end(
       JSON.stringify(

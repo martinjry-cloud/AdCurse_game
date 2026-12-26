@@ -15,7 +15,8 @@ const root =
     : process.platform === "darwin"
       ? join(homedir(), "Library", "Application Support")
       : process.env.XDG_DATA_HOME || join(homedir(), ".local", "share");
-const folder = join(root, "InyeonLocal");
+const demo = process.env.ADCURSE_DEMO_DIR;
+const folder = demo || join(root, "InyeonLocal");
 mkdirSync(folder, { recursive: true, mode: 0o700 });
 process.env.DB = join(folder, "local.sqlite");
 process.env.BACKUP_DIR = "";
@@ -43,10 +44,16 @@ const version = "2.5-preview";
 const host = "127.0.0.1";
 const server = createServer((req, res) => {
   const authority = host + ":" + req.socket.localPort;
+  const webhook =
+    process.env.ADS_URL &&
+    req.url === "/v1/webhooks/ads-rewards" &&
+    !req.headers.origin;
   if (
     req.socket.remoteAddress !== host ||
     req.headers.host !== authority ||
-    (req.method === "POST" && req.headers.origin !== "http://" + authority)
+    (req.method === "POST" &&
+      !webhook &&
+      req.headers.origin !== "http://" + authority)
   ) {
     res.writeHead(403);
     res.end();
@@ -58,14 +65,14 @@ const server = createServer((req, res) => {
 
 const openBrowser = !process.argv.includes("--no-browser");
 let address;
-for (let port = 3177; ; port++) {
+for (let port = demo ? Number(process.env.PORT || 3230) : 3177; ; port++) {
   address = "http://" + host + ":" + port;
   try {
     server.listen(port, host);
     await once(server, "listening");
     break;
   } catch (e) {
-    if (e.code !== "EADDRINUSE") throw e;
+    if (demo || e.code !== "EADDRINUSE") throw e;
     if (openBrowser) {
       const running = await fetch(address + "/healthz", {
         redirect: "error",

@@ -4,3 +4,8 @@
 node_modules/
 *.blend[0-9]
 __pycache__/
+
+publisher-keys.json
+*.apk
+*.jks
+*.keystore

@@ -1,0 +1,14 @@
+[
+  {"code": "Alam01", "prompt": "Biawak komodo hidup di alam liar di Indonesia.", "answer": "BENAR", "explanation": "Komodo hidup di beberapa pulau di Nusa Tenggara Timur."},
+  {"code": "Alam02", "prompt": "Paus bernapas dengan insang.", "answer": "SALAH", "explanation": "Paus bernapas dengan paru-paru."},
+  {"code": "Alam03", "prompt": "Pohon bakau bisa tumbuh di daerah pasang surut.", "answer": "BENAR", "explanation": "Bakau dapat hidup di pertemuan air laut dan air tawar."},
+  {"code": "Alam04", "prompt": "Lumba-lumba termasuk kelompok ikan.", "answer": "SALAH", "explanation": "Lumba-lumba adalah mamalia."},
+  {"code": "Alam05", "prompt": "Air laut biasanya terasa asin.", "answer": "BENAR", "explanation": "Di dalam air laut ada garam terlarut."},
+  {"code": "Alam06", "prompt": "Burung cenderawasih berasal dari Kutub Utara.", "answer": "SALAH", "explanation": "Banyak jenis cenderawasih hidup di Papua."},
+  {"code": "Alam07", "prompt": "Semua penguin bisa terbang di udara.", "answer": "SALAH", "explanation": "Penguin menggunakan sayapnya untuk berenang."},
+  {"code": "Alam08", "prompt": "Kupu-kupu mengalami metamorfosis.", "answer": "BENAR", "explanation": "Telur menetas menjadi ulat, lalu menjadi kepompong sebelum menjadi kupu-kupu."},
+  {"code": "Alam09", "prompt": "Matahari adalah sebuah planet.", "answer": "SALAH", "explanation": "Matahari adalah bintang."},
+  {"code": "Alam10", "prompt": "Bulan mengelilingi Bumi.", "answer": "BENAR", "explanation": "Bulan adalah satelit alami Bumi."},
+  {"code": "Alam11", "prompt": "Laba-laba memiliki enam kaki.", "answer": "SALAH", "explanation": "Laba-laba memiliki delapan kaki."},
+  {"code": "Alam12", "prompt": "Gajah menggunakan belalainya untuk mengambil makanan.", "answer": "BENAR", "explanation": "Belalai gajah dapat memegang dan mengangkat makanan."}
+]

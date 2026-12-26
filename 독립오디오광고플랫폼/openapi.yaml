@@ -1,0 +1,336 @@
+openapi: 3.1.0
+info:
+  title: Suara Ads
+  version: 1.0.0
+  description: Local TEST only. Server-to-server. POST retries must preserve the key and JSON representation.
+servers:
+  - url: http://127.0.0.1:3210
+security:
+  - bearer: []
+paths:
+  /healthz:
+    get:
+      security: []
+      responses:
+        '200': { description: Service running in TEST mode }
+  /v1/ad-sessions:
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Offer' }
+      responses:
+        '200': { $ref: '#/components/responses/session' }
+        default: { $ref: '#/components/responses/error' }
+  /v1/ad-sessions/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      responses:
+        '200': { $ref: '#/components/responses/session' }
+        default: { $ref: '#/components/responses/error' }
+  /v1/ad-sessions/{id}/accept:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision, consent_method, offer_version, client_occurred_at]
+              properties:
+                decision: { const: ACCEPTED }
+                consent_method: { enum: [SCREEN, VOICE], description: VOICE is allowed only for voice-id }
+                offer_version: { enum: [reward_round_v1, nail_test_v1] }
+                client_occurred_at: { type: string, format: date-time }
+      responses:
+        '200': { $ref: '#/components/responses/session' }
+        default: { $ref: '#/components/responses/error' }
+  /v1/ad-sessions/{id}/decline:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody: { $ref: '#/components/requestBodies/stop' }
+      responses:
+        '200': { $ref: '#/components/responses/session' }
+        default: { $ref: '#/components/responses/error' }
+  /v1/ad-sessions/{id}/cancel:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody: { $ref: '#/components/requestBodies/stop' }
+      responses:
+        '200': { $ref: '#/components/responses/session' }
+        default: { $ref: '#/components/responses/error' }
+  /v1/ad-sessions/{id}/events:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [events]
+              properties:
+                client_version: { type: string }
+                events:
+                  type: array
+                  minItems: 1
+                  maxItems: 10
+                  items: { $ref: '#/components/schemas/Event' }
+      responses:
+        '200': { $ref: '#/components/responses/session' }
+        default: { $ref: '#/components/responses/error' }
+  /media/{id}:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      security: []
+      parameters:
+        - { name: sig, in: query, required: true, schema: { type: string, pattern: '^[0-9a-f]{64}$' } }
+      responses:
+        '200': { $ref: '#/components/responses/audio' }
+        default: { $ref: '#/components/responses/error' }
+  /v1/publishers/{id}/reports:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      responses:
+        '200': { description: Up to 120 daily aggregates for the authenticated publisher in Asia/Jakarta }
+        default: { $ref: '#/components/responses/error' }
+  /v1/admin/overview:
+    get:
+      responses:
+        '200': { description: Role-scoped campaigns and reports. Micro-IDR fields are decimal strings. }
+        default: { $ref: '#/components/responses/error' }
+  /v1/admin/campaigns:
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, script, rights, target, starts_at, ends_at, source]
+              properties:
+                advertiser: { type: string, maxLength: 60, description: Required for admin. Always Studio for advertiser. }
+                title: { type: string, maxLength: 90 }
+                script: { type: string, maxLength: 350 }
+                rights: { const: true }
+                target: { enum: [both, voice-id, curse-id] }
+                starts_at: { type: string, format: date-time }
+                ends_at: { type: string, format: date-time }
+                source: { enum: [HOUSE, DIRECT_TEST] }
+                wav: { type: string, contentEncoding: base64, contentMediaType: audio/wav, maxLength: 2000000 }
+                cpm_idr: { $ref: '#/components/schemas/IDR' }
+                budget_idr: { $ref: '#/components/schemas/IDR' }
+                daily_idr: { $ref: '#/components/schemas/IDR' }
+      responses:
+        '200': { description: Unique immutable draft ID }
+        default: { $ref: '#/components/responses/error' }
+  /v1/admin/campaigns/{id}/audio:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    get:
+      responses:
+        '200': { $ref: '#/components/responses/audio' }
+        default: { $ref: '#/components/responses/error' }
+  /v1/admin/campaigns/{id}/transition:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { enum: [IN_REVIEW, APPROVED, REJECTED, ACTIVE, PAUSED] }
+                reason: { type: string, maxLength: 120, description: Required for REJECTED }
+      responses:
+        '200': { description: Transition accepted }
+        default: { $ref: '#/components/responses/error' }
+  /v1/admin/campaigns/{id}/funding:
+    parameters: [ { $ref: '#/components/parameters/id' } ]
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [reference]
+              properties:
+                reference: { type: string, maxLength: 100 }
+      responses:
+        '200': { description: Virtual funding recorded by finance }
+        default: { $ref: '#/components/responses/error' }
+  /v1/admin/reversal:
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [entry, reason]
+              properties:
+                entry: { type: integer, minimum: 1 }
+                reason: { type: string, maxLength: 120 }
+      responses:
+        '200': { description: Virtual correction recorded by finance }
+        default: { $ref: '#/components/responses/error' }
+  /v1/admin/supply:
+    post:
+      parameters: [ { $ref: '#/components/parameters/key' } ]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [enabled]
+              properties:
+                enabled: { type: boolean }
+      responses:
+        '200': { description: Global switch updated }
+        default: { $ref: '#/components/responses/error' }
+webhooks:
+  rewardVerified:
+    post:
+      description: POST on each game's preconfigured local URL. Same event and body on retry.
+      security: []
+      parameters:
+        - { in: header, name: x-ad-event-id, required: true, schema: { type: string, format: uuid } }
+        - { in: header, name: x-ad-timestamp, required: true, schema: { type: string, pattern: '^[0-9]{13}$' } }
+        - { in: header, name: x-ad-signature, required: true, description: HMAC-SHA256 of timestamp.event_id.sha256hex(raw_body), schema: { type: string, pattern: '^[0-9a-f]{64}$' } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [event_id, event_type, ad_session_id, offer_external_id, placement_id, mode, reward, verification_status, issued_at]
+              properties:
+                event_id: { type: string, format: uuid }
+                event_type: { const: ad.reward.verified }
+                ad_session_id: { type: string, format: uuid }
+                offer_external_id: { type: string }
+                placement_id: { type: string }
+                mode: { const: TEST }
+                reward: { $ref: '#/components/schemas/Reward' }
+                verification_status: { const: VERIFIED }
+                issued_at: { type: string, format: date-time }
+      responses:
+        '204': { description: Durable acknowledgement by publisher }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    key:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema: { $ref: '#/components/schemas/Token' }
+    id: { in: path, name: id, required: true, schema: { type: string } }
+  requestBodies:
+    stop:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              reason: { type: string }
+  responses:
+    session:
+      description: Scoped session. NO_FILL is a normal outcome.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Session' }
+    audio:
+      description: PCM WAV (mono, 16 bit)
+      content:
+        audio/wav: {}
+    error:
+      description: Invalid or unauthorized request, conflict, rate limit or unavailable service
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, retryable, request_id]
+            properties:
+              code: { type: string }
+              message: { type: string }
+              retryable: { type: boolean }
+              request_id: { type: string }
+  schemas:
+    Token: { type: string, pattern: '^[A-Za-z0-9_.:-]{1,160}$' }
+    IDR: { type: string, pattern: '^[1-9][0-9]{0,8}$', description: Required for DIRECT_TEST }
+    Reward:
+      type: object
+      required: [type, amount]
+      properties:
+        type: { enum: [BONUS_ROUND, BONUS_NAIL] }
+        amount: { const: 1 }
+    Offer:
+      type: object
+      required: [publisher_id, app_id, placement_id, scope_subject, offer_external_id, game_session_external_id, country_code, locale, device_context, mode, offer_version, max_duration_ms]
+      properties:
+        publisher_id: { enum: [voice-id, curse-id] }
+        app_id: { enum: [voice-id, curse-id] }
+        placement_id: { enum: [voice_postgame_reward_id, curse_nail_reward_id] }
+        scope_subject: { $ref: '#/components/schemas/Token' }
+        offer_external_id: { $ref: '#/components/schemas/Token' }
+        game_session_external_id: { $ref: '#/components/schemas/Token' }
+        country_code: { const: ID }
+        locale: { const: id-ID }
+        device_context: { const: SCREEN_ON }
+        mode: { const: TEST }
+        offer_version: { enum: [reward_round_v1, nail_test_v1] }
+        max_duration_ms: { type: integer, minimum: 1, maximum: 15000 }
+    Session:
+      type: object
+      required: [session_id, state, mode, reward, expires_at, duration_ms, billable, placement_id, offer_version, offer_external_id]
+      properties:
+        session_id: { type: string, format: uuid }
+        state: { enum: [OFFERED, RESERVED, PLAYING, VERIFIED, NO_FILL, CANCELLED, DECLINED, EXPIRED] }
+        mode: { const: TEST }
+        reward: { $ref: '#/components/schemas/Reward' }
+        placement_id: { type: string }
+        offer_version: { type: string }
+        offer_external_id: { type: string }
+        expires_at: { type: string, format: date-time }
+        duration_ms: { type: [integer, 'null'] }
+        source_type: { enum: [HOUSE, DIRECT_TEST, null] }
+        billable: { const: false }
+        webhook_status: { enum: [PENDING, DELIVERED] }
+        reward_event_id: { type: string, format: uuid }
+        verification_status: { const: VERIFIED }
+        creative:
+          type: object
+          required: [version_id, duration_ms, mime_type, media_url, url_expires_at]
+          properties:
+            version_id: { type: string }
+            duration_ms: { type: integer }
+            mime_type: { const: audio/wav }
+            media_url: { type: string, format: uri-reference }
+            url_expires_at: { type: string, format: date-time }
+    Event:
+      type: object
+      required: [event_id, seq, type, position_ms, duration_ms, audio_state, occurred_at]
+      properties:
+        event_id: { $ref: '#/components/schemas/Token' }
+        seq: { type: integer, minimum: 1, maximum: 5 }
+        type: { enum: [START, PROGRESS, COMPLETE, MUTE, PAUSE, ERROR, CANCEL] }
+        position_ms: { type: integer, description: "0%, 25%, 50%, 75%, 100% rounded to ms" }
+        duration_ms: { type: integer }
+        audio_state: { enum: [UNKNOWN, KNOWN_AUDIBLE, MUTED] }
+        occurred_at: { type: string, format: date-time }

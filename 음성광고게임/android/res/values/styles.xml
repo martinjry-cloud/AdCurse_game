@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Kicau" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#123d3b</item>
+        <item name="android:statusBarColor">#123d3b</item>
+        <item name="android:navigationBarColor">#123d3b</item>
+        <item name="android:colorAccent">#c6f5da</item>
+    </style>
+</resources>

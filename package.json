@@ -8,6 +8,7 @@
   "scripts": {
     "start": "node 저주정화게임/server.js",
     "local": "node 저주정화게임/local.js",
-    "test": "npm --prefix 저주정화게임 test"
+    "test": "node --test",
+    "demo": "node demo.js"
   }
 }

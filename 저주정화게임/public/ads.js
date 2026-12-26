@@ -114,16 +114,34 @@ export async function openAudio({ dialog, act, state, focusAudio, toast }) {
       if (finishing) return;
       if (status !== "RESERVED" || ctx.state !== "running" || document.hidden)
         return fail();
-      const source = paper(ctx, ms);
+      let source;
+      if (session.media_url) {
+        const res = await fetch(session.media_url, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
+        });
+        if (!res.ok) throw Error();
+        const audio = await ctx.decodeAudioData(await res.arrayBuffer());
+        if (finishing) return;
+        if (
+          Math.abs(audio.duration * 1000 - ms) > 10 ||
+          document.hidden ||
+          ctx.state !== "running"
+        )
+          return fail();
+        source = ctx.createBufferSource();
+        source.buffer = audio;
+        source.connect(ctx.destination);
+      } else source = paper(ctx, ms);
       const meter = document.createElement("progress");
       meter.setAttribute("aria-label", "Audio uji coba");
       meter.max = ms;
       meter.value = 0;
-      dialog.querySelector("p").textContent = "Sedang diputar · 3 detik";
+      dialog.querySelector("p").textContent =
+        `Sedang diputar · ${Math.ceil(ms / 1000)} detik`;
       dialog.querySelector("p").after(meter);
       let seq = 0;
       const send = (event) => {
-        const position_ms = (seq * ms) / 4;
+        const position_ms = Math.round((seq * ms) / 4);
         return request(event, {
           seq: ++seq,
           position_ms,
@@ -156,7 +174,17 @@ export async function openAudio({ dialog, act, state, focusAudio, toast }) {
             dialog.querySelector("p").textContent = "Memeriksa hasil…";
             dialog.querySelector("button").disabled = true;
             try {
-              const result = await send("COMPLETE");
+              let result = await send("COMPLETE");
+              for (let i = 0; result.status === "PENDING" && i < 10; i++) {
+                await new Promise((done) => setTimeout(done, 300));
+                if (finishing) return;
+                result = await request("STATUS");
+              }
+              if (result.status === "PENDING")
+                return finish(
+                  null,
+                  "Hadiah sedang diperiksa. Kamu tetap bisa bermain.",
+                );
               if (result.status !== "REWARDED") return fail();
               finish(null, "Kamu mendapat 1 paku biasa!");
             } catch {
@@ -195,7 +223,7 @@ export async function openAudio({ dialog, act, state, focusAudio, toast }) {
     if (!finishing) {
       if (offer.status === "OFFERED") {
         panel(
-          "Putar efek suara 3 detik untuk mendapat 1 paku biasa? Sekali sehari, tanpa biaya atau iklan sungguhan. Suara akan diputar meski gim dibisukan.",
+          `Putar audio uji ${Math.ceil(offer.duration_ms / 1000)} detik untuk mendapat 1 paku biasa? Sekali sehari, tanpa biaya. Suara akan diputar meski gim dibisukan.`,
         );
         button("accept", "Putar audio", accept, true);
         button("decline", "Lewati", cancel);
@@ -203,9 +231,11 @@ export async function openAudio({ dialog, act, state, focusAudio, toast }) {
         panel(
           offer.status === "NO_FILL"
             ? "Audio belum tersedia. Kamu tetap bisa bermain."
-            : offer.status === "REWARDED"
-              ? "Hadiah hari ini sudah diambil."
-              : "Sesi sebelumnya masih aktif. Batalkan sesi ini untuk mencoba lagi.",
+            : offer.status === "PENDING"
+              ? "Hadiah sedang diperiksa. Kamu tetap bisa bermain."
+              : offer.status === "REWARDED"
+                ? "Hadiah hari ini sudah diambil."
+                : "Sesi sebelumnya masih aktif. Batalkan sesi ini untuk mencoba lagi.",
         );
         button("cancel", "Kembali", cancel);
       }

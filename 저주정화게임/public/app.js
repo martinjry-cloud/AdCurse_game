@@ -729,7 +729,7 @@ function items() {
     idMode
       ? `<div class="extras">
     ${btn("rental", "Pinjam efek")} ${btn("audio", s.audio.status === "REWARDED" ? "Bonus sudah diambil" : "Audio uji · +1 paku", "", s.audio.status === "REWARDED")}</div>
-    <small>Opsional dan gratis. Suara uji 3 detik, maksimal sekali sehari.</small>
+    <small>Opsional dan gratis. Audio uji maksimal 15 detik, sekali sehari.</small>
     <hr><h3>${names[s.side] || "Pilih tim dulu"}</h3>
     <div id="war"></div><hr><h3>Kirim kabut</h3>
     <p>Kabut hilang dalam ${t.duration / 1000} detik. Kamu tetap bisa mengetuk. Jika lawan aktif kurang dari ${t.group}, tantangan tim menjadi solo.</p>

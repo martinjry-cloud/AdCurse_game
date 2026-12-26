@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Suara · Konsol iklan audio</title>
+    <link rel="stylesheet" href="/style.css" />
+    <script src="/app.js" type="module"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <strong class="brand">
+          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <g stroke="currentColor" stroke-width="3.6" stroke-linecap="round">
+              <path d="M4 14v5m6-11v16m6-20v24m6-18v13m6-10v4" />
+            </g>
+          </svg>
+          Suara</strong
+        ><span class="tag">TEST</span>
+        <nav hidden aria-label="Menu utama"></nav>
+        <div class="push" id="identity">Konsol iklan audio</div>
+        <button id="logout" hidden>Keluar</button>
+      </div>
+    </header>
+    <main class="wrap">
+      <section id="login">
+        <div class="intro">
+          <div>
+            <span class="over">INDONESIA &nbsp; / &nbsp; ID–ID</span>
+            <h1>Iklan audio<span>.</span></h1>
+            <p>Kelola kampanye dan tinjau pemutaran di dua permainan.</p>
+          </div>
+          <svg id="wave" aria-hidden="true" viewBox="0 0 500 165"></svg>
+          <div class="mono">MONO &nbsp; · &nbsp; WAV &nbsp; / &nbsp; MAKS. 15 DETIK</div>
+        </div>
+        <form id="access">
+          <h2>Masuk ke Suara</h2>
+          <p>
+            Gunakan kunci sesuai peran Anda. Kunci hanya berlaku di tab ini selama halaman terbuka.
+          </p>
+          <label
+            >Kunci akses<input
+              id="key"
+              type="password"
+              name="key"
+              required
+              autocomplete="off"
+              placeholder="Masukkan kunci"
+          /></label>
+          <button class="primary">Masuk <span aria-hidden="true">→</span></button>
+          <p role="alert"></p>
+          <small>Uji lokal · Tanpa tagihan atau iklan berbayar.</small>
+        </form>
+      </section>
+      <section id="workspace" hidden>
+        <div class="heading">
+          <div>
+            <span class="over" id="stamp"></span>
+            <h1 id="title"></h1>
+          </div>
+          <div class="tools">
+            <button id="reload">↻ &nbsp; Segarkan</button><button id="supply" hidden></button
+            ><button id="create" hidden class="primary">＋ Kampanye baru</button>
+          </div>
+        </div>
+        <p role="alert" id="error"></p>
+        <div id="panel"></div>
+        <footer>
+          Suara &nbsp; / &nbsp; Simulasi lokal · Tanpa transaksi nyata · Zona waktu Asia/Jakarta
+        </footer>
+      </section>
+    </main>
+    <dialog id="new">
+      <form id="draft">
+        <div class="row">
+          <h2>Kampanye baru</h2>
+          <button class="push" type="button" aria-label="Tutup" data-close>×</button>
+        </div>
+        <div class="fields">
+          <label>Nama kampanye<input name="title" maxlength="90" required /></label>
+          <label>Pengiklan<input name="advertiser" maxlength="60" value="Studio" required /></label>
+          <label
+            >Permainan<select name="target">
+              <option value="both">Kedua permainan</option>
+              <option value="voice-id">Kuis suara</option>
+              <option value="curse-id">Boneka</option>
+            </select></label
+          >
+          <label
+            >Sumber<select name="source">
+              <option value="HOUSE">House · Gratis</option>
+              <option value="DIRECT_TEST">Langsung · Uji anggaran</option>
+            </select></label
+          >
+          <label>Mulai (WIB)<input type="datetime-local" name="start" required /></label>
+          <label>Berakhir (WIB)<input type="datetime-local" name="end" required /></label>
+        </div>
+        <fieldset class="fields" id="pricing" hidden disabled>
+          <legend>Simulasi dalam rupiah</legend>
+          <label
+            >CPM<input type="number" name="cpm_idr" min="1" max="999999999" value="20000" required
+          /></label>
+          <label
+            >Anggaran total<input
+              type="number"
+              name="budget_idr"
+              min="1"
+              max="999999999"
+              value="1000"
+              required
+          /></label>
+          <label
+            >Batas harian<input
+              type="number"
+              name="daily_idr"
+              min="1"
+              max="999999999"
+              value="200"
+              required
+          /></label>
+          <small>Perlu konfirmasi dana oleh tim keuangan setelah persetujuan.</small>
+        </fieldset>
+        <label
+          >Materi audio (opsional)<input type="file" name="audio" accept="audio/wav,.wav"
+        /></label>
+        <small
+          >WAV PCM mono 16 bit · 1–15 detik · Maks. 1,5 MB. Kosongkan untuk memakai audio
+          contoh.</small
+        >
+        <label
+          >Naskah<input
+            name="script"
+            maxlength="350"
+            value="Main lagi, yuk! Tebak benar atau salah."
+            required
+        /></label>
+        <label class="row"
+          ><input type="checkbox" required name="rights" />Saya memiliki izin menggunakan materi ini
+          untuk uji lokal.</label
+        >
+        <p role="alert"></p>
+        <button class="primary">Simpan draf</button>
+      </form>
+    </dialog>
+    <dialog id="detail">
+      <div class="row">
+        <h2 id="name"></h2>
+        <button type="button" class="push" aria-label="Tutup" data-close>×</button>
+      </div>
+      <div id="info"></div>
+      <audio controls preload="metadata"></audio>
+      <p role="alert"></p>
+    </dialog>
+  </body>
+</html>
