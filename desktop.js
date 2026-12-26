@@ -57,7 +57,7 @@ const log = console.log;
 function show(invite) {
   log("번호 " + invite.number + "  |  초대 코드  " + invite.code);
 }
-log("\n인연록 2.3  ·  지인 초대 서버");
+log("\n인연록 2.4 시제품  ·  지인 초대 서버");
 log("내 PC 전용 주소  " + address);
 log("기록과 백업  " + folder);
 if (owner) {

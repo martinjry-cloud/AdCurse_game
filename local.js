@@ -38,7 +38,7 @@ const { player } = db
   .get();
 db.close();
 const { handleRequest } = await import("./server.js");
-const version = "2.3";
+const version = "2.4-preview";
 const host = "127.0.0.1";
 const server = createServer((req, res) => {
   const authority = host + ":" + req.socket.localPort;

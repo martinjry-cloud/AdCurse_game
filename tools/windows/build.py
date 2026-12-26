@@ -20,7 +20,7 @@ TUNNEL = {
 }
 APP = "local.js server.js game.js access.js backup.js rules.js arena.js package.json".split()
 PUBLIC = [
-    "index.html", "style.css", "app.js", "art.js", "chart.js", "feedback.js",
+    "index.html", "style.css", "app.js", "art.js", "portrait.js", "chart.js", "feedback.js",
     "rhythm.js", "sound.js", "altar.webp", "pond.webp",
     *(f"music/{i}.mp3" for i in range(10)),
     *(f"{side}{i}.webp" for side in ("red", "blue") for i in range(3)),

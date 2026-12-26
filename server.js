@@ -53,6 +53,7 @@ const files = Object.fromEntries(
     "rhythm.js",
     ...Array.from({ length: 10 }, (_, i) => "music/" + i + ".mp3"),
     "art.js",
+    "portrait.js",
     "feedback.js",
     "sound.js",
     "altar.webp",

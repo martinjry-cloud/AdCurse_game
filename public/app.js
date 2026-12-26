@@ -1,4 +1,5 @@
 import { strip, clock, sample, unlock, music } from "./rhythm.js";
+import { openPortrait } from "./portrait.js";
 import { setEffectsVolume } from "./sound.js";
 import { strike, confirmed, nextReaction } from "./feedback.js";
 import { landscape, doll, nailLength, shaftPath } from "./art.js";
@@ -12,6 +13,8 @@ const icons = {
   mute: "M3 9h4l5-5v16l-5-5H3zM16 9l6 6m0-6-6 6",
   settings:
     "M9 2h6l1 3 3 1 3 5-2 2v3l-4 5-4-1-4 1-5-5 1-4-2-3 4-4h2ZM12 8a4 4 0 1 0 .01 0",
+  portrait:
+    "M12 22a10 10 0 1 0 0-20 10 10 0 1 0 0 20M8.5 9v1m7-1v1M8 14q4 5 8 0",
   hammer: "M2 20l10-11 3 3L5 23ZM8 5l5-4 9 9-4 5Z",
   lotus:
     "M12 20Q4 14 12 4Q20 14 12 20ZM12 20Q2 21 1 9L7 12M12 20Q22 21 23 9L17 12",
@@ -134,7 +137,8 @@ async function api(op, data = {}) {
     s = { ...s, ...a };
     return;
   }
-  if (s && s.w !== a.w) {
+  if (s && (s.w !== a.w || s.local !== a.local)) {
+    portrait = null;
     selected = 0;
     nail = 0;
     page = "home";
@@ -144,6 +148,7 @@ async function api(op, data = {}) {
   return id;
 }
 function gate() {
+  portrait = null;
   if (modal.open) modal.close();
   s = null;
   times = [];
@@ -168,7 +173,7 @@ function gate() {
       <small>같은 코드로 다시 입장하면 이어서 플레이할 수 있습니다. 다른 사람에게 코드를 공유하지 마세요.</small>
       <details><summary>테스트 및 개인정보 안내</summary>
         <p>실제 광고와 결제는 없습니다. 도구함의 보상은 게임 테스트용입니다. 로그인 쿠키는 7일간 유지됩니다. 초대 번호에 연결된 플레이 기록과 게시글을 서버에 저장합니다. 자동 별명과 선택 지역, 순위, 진영, 게시글은 참여자에게 공개됩니다. 주간 순위와 누적 기록은 참여 종료까지 보관합니다. 실명이나 연락처는 입력하지 마세요.</p>
-        <p>비공개 메모는 현재 브라우저에만 남습니다. 주간 진행도와 게시글은 월요일 0시(한국 시간)에 초기화되고, 개인 결과는 다음 주까지 보관합니다. 설정에서 기록과 코드를 삭제할 수 있습니다. 자동 백업에는 최대 7일간 남을 수 있습니다. 문의는 초대장을 보낸 운영자에게 해 주세요.</p>
+        <p>내 얼굴 붙이기는 성인 본인용입니다. 사진은 이 탭에서만 표시되며 서버에 전송되지 않습니다. 비공개 메모는 현재 브라우저에만 남습니다. 주간 진행도와 게시글은 월요일 0시(한국 시간)에 초기화되고, 개인 결과는 다음 주까지 보관합니다. 설정에서 기록과 코드를 삭제할 수 있습니다. 자동 백업에는 최대 7일간 남을 수 있습니다. 문의는 초대장을 보낸 운영자에게 해 주세요.</p>
       </details>
     </form></section>`;
   $("#entry").onsubmit = async (e) => {
@@ -246,9 +251,48 @@ function home() {
     `</div><button class="last" style="width:100%" data-a="results">${icon("trophy")} 지난주 결과　${verdict(s.prev)} ›</button>`
   );
 }
+// Never attach a portrait to s, a request, or either browser storage area.
+let portrait = null;
+function onThisDoll(d, blue) {
+  return (
+    portrait &&
+    portrait.account === s.local &&
+    portrait.id === (blue ? d.ownSource : d.id)
+  );
+}
+function forgetPortrait() {
+  portrait = null;
+  $(".effects .quote")?.remove();
+  if ($(".play .hit")) {
+    updatePlay();
+    if (pending || inFlight) displayPending();
+  }
+}
+window.addEventListener("pagehide", () => {
+  if (portrait) forgetPortrait();
+});
+function editPortrait() {
+  const d = current();
+  const account = s.local;
+  openPortrait(modal, show, d, (photo) => {
+    if (!s || s.local !== account || page !== "red" || current()?.id !== d.id)
+      return;
+    portrait = { account, id: d.id, photo, count: 0 };
+    updatePlay();
+    toast("이 탭에서만 보여요.");
+  });
+}
 function figure(d, blue) {
   const rate = r.depthRate / r.difficulty[d.m];
-  return doll(d, blue, "play", rate, r.power);
+  return doll(
+    d,
+    blue,
+    "play",
+    rate,
+    r.power,
+    onThisDoll(d, blue) ? portrait.photo : null,
+    !blue && onThisDoll(d, blue) ? portrait.count : undefined,
+  );
 }
 function strikeHint(blue, n, total, queued = 0) {
   if (blue) {
@@ -257,6 +301,16 @@ function strikeHint(blue, n, total, queued = 0) {
     return left === n.total
       ? "인형을 여러 번 눌러 못을 뽑으세요"
       : "이 못을 뽑기까지 " + left + "회";
+  }
+  if (onThisDoll(current(), false)) {
+    const turn = portrait.count + queued;
+    return (
+      "이번 차례 " +
+      turn +
+      "회 · 다음 반응까지 " +
+      (nextReaction(turn) - turn) +
+      "회"
+    );
   }
   if (!total) return "한 번 더 누르면 망치가 내려칩니다";
   if (total < 10) return "인형의 첫 반응까지 " + (10 - total) + "회";
@@ -276,6 +330,18 @@ function playHint({ blue, d, n, done, noTarget, total, available, resume }) {
       : "내일 일반 못이 지급됩니다";
   }
   return strikeHint(blue, n, total);
+}
+function dollInfo(d, blue, visibleFace) {
+  if (visibleFace) {
+    if (blue) return "<b>내 인형의 복제본 · 사진은 이 탭에만 보여요</b>";
+    return `<div class="row portrait-turn"><div><b>친구와 번갈아 하기</b><br><small>넘기면 사진이 지워져요. 기록은 이어집니다.</small></div>${btn("portrait-next", "다음 사람", "next-face")}</div>`;
+  }
+  const labels = "<b>" + tags(d) + "</b>";
+  if (blue) return labels;
+  return (
+    labels +
+    `<p>🔒 ${notes(d).filter(Boolean).map(esc).join(" · ") || "비공개 메모 없음"}</p>${btn("edit", "태그 · 메모 편집")}`
+  );
 }
 function playing(compact = false) {
   const blue = page === "blue",
@@ -340,7 +406,9 @@ function playing(compact = false) {
             : resume >= 0
               ? "select:" + resume
               : "empty";
-  const note = !blue ? notes(d).filter(Boolean).join(" · ") : "";
+  const visibleFace = d && onThisDoll(d, blue);
+  const note =
+    !blue && !visibleFace ? notes(d).filter(Boolean).join(" · ") : "";
   return (
     strip +
     `<div class="play"><div data-phase="${phase}" class="card ${blue ? "cool" : ""}">${compact ? "" : landscape(blue)}
@@ -348,12 +416,13 @@ function playing(compact = false) {
  ${note ? '<span class="note">' + esc(note) + "</span>" : ""}
  <div class="copy"><strong id="counter">${blue ? (done ? "정화 완료" : n ? n.total - n.left + " / " + n.total : "정화의 사도") : total + " 회"}</strong>
  <p>${playHint({ blue, d, n, done, noTarget, total, available, resume })}</p>
- <span class="cta">${icon(blue && !noTarget ? "lotus" : "hammer")}${title}</span></div></button><div aria-hidden="true" class="effects"></div></div>
+ <span class="cta">${icon(blue && !noTarget ? "lotus" : "hammer")}${title}</span></div></button><div aria-hidden="true" class="effects"></div>
+ <div class="face-tools">${visibleFace ? btn("portrait-remove", "얼굴 지우기") : blue ? "" : btn("portrait", icon("portrait") + " 내 얼굴 붙이기")}</div></div>
  <section class="panel ${blue ? "cool" : ""}"><div class="row"><h3>${titles[+blue]}</h3>${btn("home", "뜰로 돌아가기")}</div>
  ${blue ? "<p>복제본에서 못을 뽑을수록 상처가 사라집니다. 원본과 타격 기록은 그대로 남아요.</p>" : `<div class="wrap">${s.dolls.map((x, i) => btn("select:" + i, i + 1 + " " + r.materials[x.m], i === selected ? "active" : "")).join("")}${btn("draw", "＋ 뽑기 (" + s.free + ")", "", !s.free || s.dolls.length >= s.cap)}</div><small>보관함 ${s.dolls.length} / ${s.cap} · 첫 입장 시 1개 자동 지급</small>`}
  ${
    d
-     ? `<hr><b>${tags(d)}</b>${blue ? "" : `<p>🔒 ${notes(d).filter(Boolean).map(esc).join(" · ") || "비공개 메모 없음"}</p>${btn("edit", "태그 · 메모 편집")}`}
+     ? `<hr>${dollInfo(d, blue, visibleFace)}
  <hr><h3>${blue ? "남은 못" : "배치한 못"} · ${blue ? d.n.filter((x) => x.left).length : d.n.length + " / 5"}</h3>
  <div class="wrap">${d.n.map((x, i) => (x.left === 0 ? "" : btn("nail:" + i, i + 1 + " " + r.nails[x.t], i === nail ? "active" : ""))).join("")}</div>
  ${n && !done ? `<div class="row"><span>${blue ? "제거 진행" : "타격 " + n.h + "회 · 깊이"}</span><b>${pct}%</b></div><progress value="${pct}" max="100"></progress>` : "<p>" + (blue ? "다음 복제본을 받을 수 있어요." : "못을 선택한 뒤 인형을 눌러 주세요.") + "</p>"}`
@@ -649,7 +718,7 @@ function render() {
   bar();
   if (s.solo) {
     document.title = "인연록 · 로컬 모드";
-    $("footer").textContent = "로컬 모드 · 이 기기에만 저장됩니다　·　v2.3";
+    $("footer").textContent = "로컬 모드 · 이 기기에만 저장됩니다　·　v2.4 시제품";
   }
   main.innerHTML = {
     home,
@@ -720,6 +789,9 @@ function updatePlay() {
     note?.remove();
     if (nextNote) hit.querySelector(".copy").before(nextNote);
   }
+  const tools = $(".play .face-tools");
+  const nextTools = template.content.querySelector(".face-tools");
+  if (!tools.isEqualNode(nextTools)) tools.replaceWith(nextTools);
   $(".play .panel").replaceWith(template.content.querySelector(".panel"));
 }
 // Count acknowledged batches over the last second so a rapid burst cannot
@@ -797,6 +869,9 @@ async function sendBatch() {
       times = [];
     }
     inFlight = 0;
+    // A new participant gets the early reactions, without resetting the game.
+    const ownTurn = page === "red" && onThisDoll(current(), false);
+    if (ownTurn) portrait.count += count;
     updatePlay();
     if (s.judgment && $("#grade")) {
       $("#grade").dataset.grade = s.judgment.grade;
@@ -816,6 +891,7 @@ async function sendBatch() {
       done,
       effectsLevel(),
       s.judgment,
+      ownTurn ? portrait.count : null,
     );
     if (pending) displayPending();
   } catch (e) {
@@ -869,6 +945,13 @@ document.addEventListener("click", async (e) => {
   if (!target) return;
   const [a, arg] = target.dataset.a.split(":"),
     i = +arg;
+  // Withdrawal must work even while an offline strike is waiting for a retry.
+  if (a === "portrait-remove") {
+    if (modal.open) modal.close();
+    forgetPortrait();
+    toast("사진을 지웠습니다.");
+    return;
+  }
   if (["join", "sound", "strike"].includes(a)) unlock();
   if (a === "strike") {
     if (busy || reconnecting) return;
@@ -1033,6 +1116,11 @@ document.addEventListener("click", async (e) => {
         return toast(
           "다른 인형에 박힌 못을 선택하거나 내일 무료 못을 받아 주세요.",
         );
+      case "portrait":
+      case "portrait-next":
+        if (page !== "red" || !current()) return;
+        if (a === "portrait-next") forgetPortrait();
+        return editPortrait();
       case "edit":
         return edit();
       case "save":
@@ -1068,6 +1156,11 @@ document.addEventListener("click", async (e) => {
           <label>효과음 <input type="range" name="effects" min="0" max="1" step=".05" value="${effects}"><output>${Math.round(effects * 100)}%</output></label>
           <label>배경음악 <input type="range" name="music" min="0" max="1" step=".05" value="${backing}"><output>${Math.round(backing * 100)}%</output></label>
           </div><p>인형 확률 · ${r.materials.map((x, j) => x + " " + r.weights[j] + "%").join(" / ")}</p><p>못 확률 · ${r.nails.map((x, j) => x + " " + r.lottery[j] + "%").join(" / ")}</p><p>초당 최대 ${r.rate}회 집계 · 매일 자정 KST 갱신</p><p>${s.solo ? "로컬 모드 · 이 컴퓨터에 게임 기록이 자동 저장됩니다. 메모는 지금 사용 중인 브라우저에 저장됩니다." : "입장 코드를 보관해 주세요. 메모는 직접 삭제할 때까지 이 기기에 남습니다."}</p>` +
+            (portrait
+              ? '<div class="wrap">' +
+                btn("portrait-remove", "이 탭의 얼굴 지우기", "red") +
+                "</div>"
+              : "") +
             btn("clear", "이 기기의 내 메모 삭제") +
             '<hr><div class="wrap">' +
             (s.solo ? "" : btn("logout", "로그아웃")) +
@@ -1098,6 +1191,7 @@ document.addEventListener("click", async (e) => {
         toast("메모를 삭제했습니다");
         break;
       case "logout":
+        if (portrait) forgetPortrait();
         await api("logout");
         location.reload();
         return;
@@ -1116,6 +1210,7 @@ document.addEventListener("click", async (e) => {
         return;
       case "erase": {
         const key = prefix();
+        if (portrait) forgetPortrait();
         await api("erase");
         Object.keys(localStorage)
           .filter((x) => x.startsWith(key))

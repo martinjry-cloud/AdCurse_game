@@ -97,6 +97,17 @@ test("five dolls, five nails and daily grants", () => {
   send("slot");
   assert.throws(() => send("slot"));
 });
+test("only the owner can match a purification copy to the original doll", () => {
+  const { send, d, strike } = setup();
+  send("place", { doll: d.id, index: 0 });
+  strike();
+  const mine = send("copy").copy;
+  assert.equal(mine.ownSource, d.id);
+  assert.notEqual(mine.id, d.id);
+  const other = send("copy", { ownSource: d.id }, "another").copy;
+  assert.equal(other.ownSource, undefined);
+  assert.ok(!JSON.stringify(other).includes(d.id));
+});
 test("copy is anonymous, no shared damage or rights", () => {
   const { send, d, strike, reward, advance } = setup();
   reward("expand", "expand-01");

@@ -469,7 +469,24 @@ export function strike(hit, index, d, volume, blue, progress, first) {
   );
 }
 
-export function confirmed(hit, d, blue, batch, done, volume, judgment) {
+const portraitLines = {
+  10: "“잠깐, 내 차례 벌써 시작이야?”",
+  30: "“망치 내려놓고 얘기할까?”",
+  50: "“나 지금 땀나는데.”",
+  100: "“이제 네 차례지?”",
+  500: "“별이 다 보이네!”",
+  1000: "“나 잠깐 나갔다 올게.”",
+};
+export function confirmed(
+  hit,
+  d,
+  blue,
+  batch,
+  done,
+  volume,
+  judgment,
+  turnHits = null,
+) {
   if (!done && judgment?.grade === "PERFECT") {
     playSound(volume, 0, 0, blue, false, judgment.combo);
     if (!reduced.matches) {
@@ -513,7 +530,7 @@ export function confirmed(hit, d, blue, batch, done, volume, judgment) {
     }
     return;
   }
-  const total = d.n.reduce((n, item) => n + item.h, 0);
+  const total = turnHits ?? d.n.reduce((n, item) => n + item.h, 0);
   const before = total - batch;
   const happy = d.n.some((n) => n.t === 2 && n.h);
   const phrases = happy
@@ -539,6 +556,17 @@ export function confirmed(hit, d, blue, batch, done, volume, judgment) {
     ],
     2000,
   );
-  text.textContent = Array.isArray(line) ? line[d.m] : line;
+  const reply = turnHits !== null && change && portraitLines[change[0]];
+  text.textContent = reply || (Array.isArray(line) ? line[d.m] : line);
+  if (reply && !reduced.matches) {
+    const badge = hit.querySelector(".portrait-reaction");
+    if (badge)
+      react(
+        badge,
+        "pop",
+        [0.3, 1.3, 0.93, 1].map((scale) => ({ scale })),
+        380,
+      );
+  }
   if (!reduced.matches && change) wake(hit, change[0], d.m);
 }

@@ -174,7 +174,128 @@ function soot(m, stage, head) {
   );
 }
 
-export function doll(d, blue, key, rate, power = [1, 2, 1]) {
+// Only embed an explicit, already cropped canvas export. Never read portraits
+// from a doll's saved data or use a URL that would load a remote picture.
+function portraitFrame(m, id, photo, hits, happy) {
+  if (
+    typeof photo !== "string" ||
+    photo.length > 524288 ||
+    !/^data:image\/(?:jpeg;base64,\/9j\/|png;base64,iVBORw0KGgo)[a-zA-Z0-9+/]+={0,2}$/.test(
+      photo,
+    )
+  )
+    return "";
+  const shape = [
+    "M0 50Q18 49 21 64Q24 77 15 87Q1 99 -14 88Q-23 81 -21 64Q-18 50 0 50Z",
+    "M-13 51L12 50L21 59V79L14 87L0 93L-14 87L-21 79V59Z",
+    "M-15 50H15L21 56V81L10 91H-10L-21 81V56Z",
+  ][m];
+  const [dark, light, edge] = [
+    ["#56311a", "#ffdda0", "#cd8b46"],
+    ["#53260f", "#ffc879", "#9f4c21"],
+    ["#131b2c", "#dcefff", "#506887"],
+  ][m];
+  const trim =
+    m === 0
+      ? `<path d="${shape}" fill="none" stroke="#844724" stroke-width="1.6" stroke-dasharray="3 2"/>`
+      : m === 1
+        ? line("M-16 50L-22 57V68M21 74V81L14 88L3 93", "#ffe4aa", 1.3)
+        : [-1, 1]
+            .map((side) =>
+              group(
+                `scale(${side} 1)`,
+                circle(19, 55, 2.4, dark) +
+                  circle(19, 54.5, 1.8, "#ffc875") +
+                  circle(19, 82, 2.4, dark) +
+                  circle(19, 81.5, 1.8, "#ffc875"),
+              ),
+            )
+            .join("");
+  const [mood, badge] = portraitMood(hits, happy);
+  return `<g class="portrait" data-mood="${mood}" style="transform-origin:0px 98px;transform-box:view-box;transform:rotate(var(--head-angle, 0deg))">
+    <defs>
+      <clipPath id="${id}-patch"><path d="${shape}"/></clipPath>
+      <linearGradient id="${id}-rim" x2=".25" y2="1">
+        <stop stop-color="${light}"/><stop offset=".44" stop-color="${edge}"/>
+        <stop offset=".72" stop-color="${light}"/><stop offset="1" stop-color="${dark}"/>
+      </linearGradient>
+    </defs>
+    <g class="portrait-frame" stroke-linejoin="round">
+      <path d="${shape}" transform="translate(0 1)" fill="${dark}" stroke="${dark}" stroke-width="7"/>
+      <image class="portrait-photo" href="${photo}" x="-22" y="49" width="44" height="44" clip-path="url(#${id}-patch)"/>
+      <path d="${shape}" fill="url(#${id}-rim)" fill-opacity=".09" stroke="${dark}" stroke-width="4.8"/>
+      <path d="${shape}" fill="none" stroke="url(#${id}-rim)" stroke-width="3.3"/>
+      ${trim}
+    </g>
+    <g class="portrait-reaction" stroke="#321d25" stroke-width="2" stroke-linejoin="round">${badge}</g>
+  </g>`;
+}
+
+function portraitMood(hits, happy) {
+  const gleam = "M0 -10Q1 -1 7 0Q1 1 0 10Q-1 1 -7 0Q-1 -1 0 -10Z";
+  if (happy)
+    return [
+      "joy",
+      path(
+        "M31 58Q14 49 21 42Q25 38 30 43Q34 34 40 40Q46 46 31 58Z",
+        "#ff657e",
+      ) + group("translate(-30 54)", path(gleam, "#faffd2")),
+    ];
+  if (hits >= 1000)
+    return [
+      "spirit",
+      path(
+        "M26 60Q42 53 36 46Q29 34 39 29Q49 25 52 34Q56 44 46 53Q39 60 26 60Z",
+        "#fff9da",
+      ) + line("M40 36V39M46 35V38", "#342737", 2.6),
+    ];
+  if (hits >= 500)
+    return [
+      "stars",
+      [-1, 1]
+        .map((side) =>
+          group(
+            `translate(${side * 34} ${side < 0 ? 53 : 42}) rotate(${side * 12})`,
+            path(
+              "M0 -12L3 -4L12 -3L5 3L7 11L0 6L-7 11L-5 3L-12 -3L-3 -4Z",
+              "#ffcc43",
+            ),
+          ),
+        )
+        .join(""),
+    ];
+  if (hits >= 100)
+    return [
+      "pout",
+      path(
+        "M27 38Q29 46 20 47L21 51Q30 49 31 58L35 57Q32 49 41 48L40 44Q31 47 31 37Z",
+        "#ff6450",
+      ),
+    ];
+  if (hits >= 50)
+    return [
+      "sweat",
+      path("M29 38Q24 47 26 54Q31 63 37 56Q42 50 29 38Z", "#83efff") +
+        line("M30 49V53", "#fff", 2),
+    ];
+  if (hits >= 10)
+    return [
+      "surprise",
+      path("M28 52L29 36L36 38L31 53Z", "#ffe68f") +
+        circle(29, 58, 2.9, "#fff4db"),
+    ];
+  return ["ready", ""];
+}
+
+export function doll(
+  d,
+  blue,
+  key,
+  rate,
+  power = [1, 2, 1],
+  portrait = null,
+  turnHits,
+) {
   const m = d.m,
     purified = blue && d.n.length > 0 && d.n.every((n) => n.left === 0),
     happy = purified || d.n.some((n) => n.t === 2 && n.h && n.left !== 0);
@@ -260,7 +381,7 @@ export function doll(d, blue, key, rate, power = [1, 2, 1]) {
       ${circle(0, 116, 5, "#ffe6a2")}
     </g>`
       : "") +
-    face +
+    (portraitFrame(m, id, portrait, turnHits ?? hits, happy) || face) +
     d.n
       .map((n, i) => {
         if (n.left === 0) return "";

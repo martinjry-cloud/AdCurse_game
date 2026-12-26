@@ -242,6 +242,8 @@ export function game(file = ":memory:") {
           );
           const x = pool[randomInt(pool.length)];
           p.copy = {
+            // Only the owner may match this copy to a tab-local face.
+            ...(x.owner === uid ? { ownSource: x.id } : {}),
             m: x.m,
             tags: x.tags,
             id: randomUUID(),
