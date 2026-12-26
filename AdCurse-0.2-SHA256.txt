@@ -1,0 +1,2 @@
+b309b80ae8c02d19d429551c05408acb75ea197abc35292102fb1f45c531e584  AdCurse-Beta-0.2-Windows-x64.exe
+503c164116250cea3b80e4f4fc2722e6442dabdf679fe5f1dbd527532317e16d  AdCurse-Local-0.2-Windows-x64.exe

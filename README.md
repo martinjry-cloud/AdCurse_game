@@ -1,4 +1,19 @@
-# AdCurse · Windows 10/11 64비트 로컬 통합 테스트
+# AdCurse 0.2 · Windows 10/11 64비트
+
+| 용도 | 실행 파일 |
+| --- | --- |
+| 지인에게 초대 코드를 발급하고 두 게임을 함께 테스트 | [초대 서버판 다운로드](https://github.com/martinjry-cloud/AdCurse_game/raw/refs/heads/windows-x64/AdCurse-Beta-0.2-Windows-x64.exe) |
+| 혼자 플레이하고 USB 연결 Android 앱 테스트 | [로컬판 다운로드](https://github.com/martinjry-cloud/AdCurse_game/raw/refs/heads/windows-x64/AdCurse-Local-0.2-Windows-x64.exe) |
+
+[SHA-256 확인값](AdCurse-0.2-SHA256.txt) · [초대와 백업 안내](https://github.com/martinjry-cloud/AdCurse_game/blob/main/BETA.md) · [소스](https://github.com/martinjry-cloud/AdCurse_game)
+
+초대 서버판은 운영자 PC에서만 실행합니다. 기본 상태는 이 PC 전용입니다. 창에서 **1**을 입력해 지인별 초대 코드를 발급합니다. **2**를 입력하면 Cloudflare 임시 HTTPS 주소로 입장 화면이 공개되고 **3**으로 공유를 중단합니다. 지인은 웹 브라우저로 참여할 수 있습니다. **0**은 서버 종료입니다. 운영자용 광고 콘솔 키와 저장 폴더는 공유하지 마세요. 저장 위치는 `%LOCALAPPDATA%\AdCurseBeta`입니다.
+
+로컬판은 외부 공유가 없고 이전 통합판의 `%LOCALAPPDATA%\AdCurseDemo` 기록을 사용합니다. 두 파일 모두 코드 서명이 없는 테스트 빌드입니다. 새 버전의 게임과 광고 서버를 함께 포함합니다. 실제 결제는 없습니다. Node.js, Baloo와 서버판의 cloudflared 라이선스는 각 실행 폴더에 포함됩니다.
+
+## 이전 빌드
+
+### AdCurse · Windows 10/11 64비트 로컬 통합 테스트
 
 **[통합 실행 파일 다운로드](https://github.com/martinjry-cloud/AdCurse_game/raw/refs/heads/windows-x64/AdCurse-TEST-Windows-x64.exe)** · [SHA-256 확인값](AdCurse-TEST-Windows-x64.exe.sha256) · [게임과 광고 콘솔 이용 방법](https://github.com/martinjry-cloud/AdCurse_game/blob/main/README.md)
 
@@ -8,7 +23,7 @@
 
 ---
 
-# 인연록 v2.3 · Windows 10/11 64비트
+### 인연록 v2.3 · Windows 10/11 64비트
 
 **[지인 초대 서버 다운로드](https://github.com/martinjry-cloud/AdCurse_game/raw/refs/heads/windows-x64/Inyeon-Server-2.3-Windows-x64.exe)** · [서버용 확인값](Inyeon-Server-2.3-Windows-x64.exe.sha256) · [운영 방법](https://github.com/martinjry-cloud/AdCurse_game/blob/main/저주정화게임/WINDOWS_SERVER.md)
 
